@@ -35,15 +35,15 @@ Using Otty directly had two problems: terminals live and die with the window, an
 
 ## Quick Start
 
-Requires macOS, Node 22+, Xcode Command Line Tools, and herdr-core:
+Requires macOS. One command installs and opens Jo (the repository is private for now, so first sign in to a GitHub account with access via `gh auth login`):
 
 ```sh
-curl -fsSL https://releases.herdr.dev/core/install.sh | sh   # installs hc to ~/.local/bin
-git clone https://github.com/morafully/jo.git ~/Projects/jo
-cd ~/Projects/jo && npm install
-node bin/jo.js install   # background service (starts at login) + ~/Applications/Jo.app + jo command + agent hooks
-jo                       # open
+gh repo clone morafully/jo ~/Projects/jo && ~/Projects/jo/install.sh
 ```
+
+Or click Code › Download ZIP on the repository page, unzip it, and run `sh install.sh` in the folder.
+
+`install.sh` checks for the Xcode Command Line Tools and Node 22+ (installing Node with Homebrew when there is none), installs herdr-core if it is missing, installs dependencies, runs `jo install` (background service that starts at login, `~/Applications/Jo.app`, the `jo` command, agent hooks), and opens Jo. The service runs from this folder, so keep it where it is after installing; if you move it, run `install.sh` again from the new place.
 
 For exactly which files `jo install` touches and how to uninstall, see [Full Usage › 安装](docs/usage.md#安装) (Chinese).
 

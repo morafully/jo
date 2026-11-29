@@ -35,15 +35,15 @@ Jo 是我自用的 AI 终端，Mac App 和命令都叫 Jo（`jo`）。界面参�
 
 ## 快速上手
 
-需要 macOS、Node 22+、Xcode 命令行工具，以及 herdr-core：
+需要 macOS。一条命令装好并打开（仓库现在是私有的，先用 `gh auth login` 登录有权限的 GitHub 账号）：
 
 ```sh
-curl -fsSL https://releases.herdr.dev/core/install.sh | sh   # 装 hc 到 ~/.local/bin
-git clone https://github.com/morafully/jo.git ~/Projects/jo
-cd ~/Projects/jo && npm install
-node bin/jo.js install   # 后台服务（登录自启）+ ~/Applications/Jo.app + jo 命令 + Agent hook
-jo                       # 打开
+gh repo clone morafully/jo ~/Projects/jo && ~/Projects/jo/install.sh
 ```
+
+也可以在仓库页面点 Code › Download ZIP，解压后在文件夹里运行 `sh install.sh`。
+
+`install.sh` 会先检查 Xcode 命令行工具和 Node 22+（没有 Node、装了 Homebrew 时自动装上），没有 herdr-core 就装上，然后装依赖、执行 `jo install`（后台服务登录自启、`~/Applications/Jo.app`、`jo` 命令、Agent hook），最后打开 Jo。后台服务从这个文件夹运行，装好后别挪动或删除它；挪了就在新位置重新运行一次 `install.sh`。
 
 `jo install` 具体改了哪些文件、怎么卸，见 [完整用法 › 安装](docs/usage.md#安装)。
 
