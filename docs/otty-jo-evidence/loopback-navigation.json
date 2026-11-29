@@ -1,0 +1,8 @@
+{
+  "capture_rc": 0,
+  "port_marker": true,
+  "requests_total_in_capture": 5,
+  "root_request": true,
+  "fixture_request_without_query": true,
+  "jolin_unique_query_requests": 1
+}

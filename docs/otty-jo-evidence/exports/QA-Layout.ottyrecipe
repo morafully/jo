@@ -1,0 +1,17 @@
+# Otty recipe — edit paths/commands freely; the terminal will apply on open.
+
+[recipe]
+name = "QA-Layout"
+version = 1
+scope = "tab"
+content = "layout"
+
+[[window.tabs]]
+title = "QA-OTTY-RESTORE"
+title_mode = "auto"
+focused_pane = "00000000-0000-4000-8000-000000000001"
+pane_tree = "{\"leaf\":\"00000000-0000-4000-8000-000000000001\"}"
+
+[[window.tabs.panes]]
+id = "00000000-0000-4000-8000-000000000001"
+cwd = "/tmp/otty-jolin-cua-hxgk_luz"

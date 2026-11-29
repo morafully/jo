@@ -1,0 +1,253 @@
+{
+  "方式": "同一段 Python 在每个产品的专用 GUI 终端前台运行，通过当前 PTY 向终端发协议查询并读回复。仅保存限定数字或布尔结果。每项查询时限 550 ms。",
+  "解释": "状态是终端向前台程序回报的状态；屏幕字体、图形渲染、GUI 偏好控件、实际粘贴或实际鼠标事件独立测试。",
+  "协议参考": "https://invisible-island.net/xterm/ctlseqs/ctlseqs.html",
+  "脚本SHA256": "ba74b8ce61cce63451363f51b432837f95651137773553c5c79f00aec079b61a",
+  "两端": {
+    "Otty": {
+      "源结果SHA256": "8ff655c9d31e21cee207722562fe21f6d8018a99ade49364a53ab65ae9b5c592",
+      "读数": {
+        "cursor-position-report": {
+          "received": true
+        },
+        "terminal-status-report": {
+          "status": 0
+        },
+        "reported-cells-vs-pty": {
+          "pty": [
+            45,
+            139
+          ],
+          "reported": null,
+          "matched": false
+        },
+        "foreground-query": {
+          "rgb": [
+            26,
+            26,
+            26
+          ]
+        },
+        "background-query": {
+          "rgb": [
+            252,
+            251,
+            249
+          ]
+        },
+        "cursor-color-query": {
+          "rgb": [
+            26,
+            26,
+            26
+          ]
+        },
+        "palette-query": {
+          "index": 196,
+          "rgb": [
+            255,
+            0,
+            0
+          ]
+        },
+        "pane-palette-set-and-restore": {
+          "set_readback": true,
+          "original_restored": true
+        },
+        "bracketed-paste": {
+          "original": 2,
+          "after": 1,
+          "restored": 2,
+          "switched": true,
+          "restored_original": true
+        },
+        "focus-reporting": {
+          "original": 2,
+          "after": 1,
+          "restored": 2,
+          "switched": true,
+          "restored_original": true
+        },
+        "mouse-tracking": {
+          "original": 2,
+          "after": 1,
+          "restored": 2,
+          "switched": true,
+          "restored_original": true
+        },
+        "cursor-visibility": {
+          "original": 1,
+          "after": 2,
+          "restored": 1,
+          "switched": true,
+          "restored_original": true
+        },
+        "alternate-mode-preflight": {
+          "original": 2
+        },
+        "position-save-restore": {
+          "first": [
+            3,
+            7
+          ],
+          "second": [
+            5,
+            11
+          ],
+          "restored": [
+            3,
+            7
+          ],
+          "matched": true
+        },
+        "cell-width-ASCII": {
+          "advance_cells": 1
+        },
+        "cell-width-CJK": {
+          "advance_cells": 2
+        },
+        "cell-width-combining": {
+          "advance_cells": 1
+        },
+        "cell-width-emoji": {
+          "advance_cells": 2
+        },
+        "cell-width-ZWJ": {
+          "advance_cells": 2
+        },
+        "cell-width-flag": {
+          "advance_cells": 2
+        },
+        "alternate-screen-restore": {
+          "inside_mode": 1,
+          "original_cursor_restored": true,
+          "after_mode": 2
+        }
+      }
+    },
+    "Jolin": {
+      "源结果SHA256": "bb1a6bd5ee811b902fb95c69e4745d3f7a6f28a8e5b72c68ef3c6a9db94e86b6",
+      "读数": {
+        "cursor-position-report": {
+          "received": true
+        },
+        "terminal-status-report": {
+          "status": 0
+        },
+        "reported-cells-vs-pty": {
+          "pty": [
+            37,
+            104
+          ],
+          "reported": [
+            37,
+            104
+          ],
+          "matched": true
+        },
+        "foreground-query": {
+          "rgb": [
+            26,
+            26,
+            26
+          ]
+        },
+        "background-query": {
+          "rgb": [
+            252,
+            251,
+            249
+          ]
+        },
+        "cursor-color-query": {
+          "rgb": [
+            26,
+            26,
+            26
+          ]
+        },
+        "palette-query": {
+          "index": 196,
+          "rgb": [
+            255,
+            0,
+            0
+          ]
+        },
+        "pane-palette-set-and-restore": {
+          "set_readback": true,
+          "original_restored": true
+        },
+        "bracketed-paste": {
+          "original": 2,
+          "after": 1,
+          "restored": 2,
+          "switched": true,
+          "restored_original": true
+        },
+        "focus-reporting": {
+          "original": 2,
+          "after": 1,
+          "restored": 2,
+          "switched": true,
+          "restored_original": true
+        },
+        "mouse-tracking": {
+          "original": 2,
+          "after": 1,
+          "restored": 2,
+          "switched": true,
+          "restored_original": true
+        },
+        "cursor-visibility": {
+          "original": 1,
+          "after": 2,
+          "restored": 1,
+          "switched": true,
+          "restored_original": true
+        },
+        "alternate-mode-preflight": {
+          "original": 2
+        },
+        "position-save-restore": {
+          "first": [
+            3,
+            7
+          ],
+          "second": [
+            5,
+            11
+          ],
+          "restored": [
+            3,
+            7
+          ],
+          "matched": true
+        },
+        "cell-width-ASCII": {
+          "advance_cells": 1
+        },
+        "cell-width-CJK": {
+          "advance_cells": 2
+        },
+        "cell-width-combining": {
+          "advance_cells": 1
+        },
+        "cell-width-emoji": {
+          "advance_cells": 2
+        },
+        "cell-width-ZWJ": {
+          "advance_cells": 2
+        },
+        "cell-width-flag": {
+          "advance_cells": 2
+        },
+        "alternate-screen-restore": {
+          "inside_mode": 1,
+          "original_cursor_restored": true,
+          "after_mode": 2
+        }
+      }
+    }
+  }
+}

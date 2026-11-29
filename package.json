@@ -1,0 +1,27 @@
+{
+  "name": "jo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "自用 AI 终端：Otty 式两列界面，herdr-core 持有终端，桌面与手机看同一批会话",
+  "type": "module",
+  "bin": {
+    "jo": "bin/jo.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "daemon": "node bin/jo.js daemon"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "5.2.8",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-search": "0.16.0",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/addon-webgl": "0.19.0",
+    "@xterm/xterm": "6.0.0",
+    "qrcode": "1.5.4",
+    "ws": "8.18.3"
+  }
+}

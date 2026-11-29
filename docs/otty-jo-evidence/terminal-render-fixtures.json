@@ -1,0 +1,80 @@
+{
+  "来源": "Otty 1.6.5 的官方 otty-cli features try <name> 输出字节。摘要证明两边样例输入一致；显示结果参阅报告记录。",
+  "样例": {
+    "sixel-image": {
+      "字节数": 401,
+      "SHA256": "57b4a9b1cc90ff615b5aa633e9887dda5b63898d0947f0104228d00f5c40b144",
+      "记录": 42
+    },
+    "kitty-image": {
+      "字节数": 3166,
+      "SHA256": "790aa4ee5cd08daacb7fbc2da8b60616cf5d04966ea1a5bfd00aad157468d959",
+      "记录": 43
+    },
+    "iterm-image": {
+      "字节数": 1840,
+      "SHA256": "682bea6b4853f19f5d0faa075210f79ddaa59bfeba69e56c6e61ea7985489401",
+      "记录": 44
+    },
+    "cjk": {
+      "字节数": 472,
+      "SHA256": "ad5d08ed91002773941df712b88a14520db38484593b5988627a953d7e60510c",
+      "记录": 45
+    },
+    "emoji": {
+      "字节数": 437,
+      "SHA256": "6d93cca4b190e0c509cda80ebdfc655592be0eb22508267bb441a4c61a23cbfa",
+      "记录": 46
+    },
+    "true-color": {
+      "字节数": 3491,
+      "SHA256": "84bfd8cc31003ab186c086367e9ada3fdba767663bc8547cbf24bd517dbf061b",
+      "记录": 47
+    },
+    "256color": {
+      "字节数": 4891,
+      "SHA256": "a4a17a038d2d8777e70e5a66ddb686c503396cdf198814f7a16ae46194bd0fad",
+      "记录": 48
+    },
+    "styles": {
+      "字节数": 1461,
+      "SHA256": "b15640331ccc9b1c9aa7fc6c48043e57ff93a026f8fec7b0eb10eb6168b1344e",
+      "记录": 49
+    },
+    "text-style": {
+      "字节数": 4071,
+      "SHA256": "6becc5851bf8c03932fd028bfdff751614b8bdf1bbc72e7cb48bf9eb3249c9f6",
+      "记录": 50
+    },
+    "font-blending": {
+      "字节数": 997,
+      "SHA256": "056e1c3947514bfba1b8ba0f53b00247c6d1016bf6e2d750de2390cd45c95c2c",
+      "记录": 51
+    },
+    "ligature": {
+      "字节数": 314,
+      "SHA256": "93d51c2dd9ec038ff86b9e7cf9e2c0f0e6d991a8e82cc9615860c7d1f2c0dbd5",
+      "记录": 52
+    },
+    "rtl": {
+      "字节数": 742,
+      "SHA256": "462b0d02e1dde40a2cc9075ad8f09c03d6e679b334ea7987fb3d70c22651514e",
+      "记录": 53
+    },
+    "unicode": {
+      "字节数": 4327,
+      "SHA256": "0a35a917f871f1d9fa10323e190d0cfbeb0b03d61196a93ead5a5a6fc3b47666",
+      "记录": 54
+    },
+    "box-drawing": {
+      "字节数": 5311,
+      "SHA256": "bbd0bbb92e48fb30c7cc5af31c83f1e203ad1e125b89f1cd4090dfbf5b427c6e",
+      "记录": 55
+    },
+    "nerd-font": {
+      "字节数": 278,
+      "SHA256": "c2332eba5f191fa87b1bddec1861afa54045cafe03dc2c678ac478058e09b89f",
+      "记录": 56
+    }
+  }
+}

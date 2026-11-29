@@ -1,0 +1,98 @@
+┌─────────────┬─────────────┐
+│ single      │ border      │
+├─────────────┼─────────────┤
+│ ■ ▲ ● ◆ ★   │ ░ ▒ ▓ █     │
+└─────────────┴─────────────┘
+╔═════════════╦═════════════╗
+║ double      ║ border      ║
+╠═════════════╬═════════════╣
+║ ◯ ◉ ◎ ⬟ ⬢   ║ ◀ ▶ ▲ ▼     ║
+╚═════════════╩═════════════╝
+rounded:  ╭─────╮
+          │ hi  │
+          ╰─────╯
+braille:  ⠿⠾⠽⠻⠷⠯⠟⡿⢿⣿   (used by spinners / sparklines)
+arrows :  ← ↑ → ↓ ↖ ↗ ↘ ↙ ⇐ ⇒ ⇑ ⇓
+
+stacked boxes — verifies row-stride evenness (rendering regression
+catcher: any wavy/thicker border in this column means the cell layout
+drifted vs the atlas bitmap size):
+  ┌────┐
+  ├────┤
+  ├────┤
+  ├────┤
+  ├────┤
+  ├────┤
+  ├────┤
+  ├────┤
+  └────┘
+
+intersections — every 3-way/4-way junction with light + heavy mixes
+(if your renderer snaps strokes to different pixel rows/cols per cell,
+the crossings will split):
+  ┌┬┐  ┏┳┓  ┌┰┐  ┎┰┒
+  ├┼┤  ┣╋┫  ┝╈┥  ┠╂┨
+  └┴┘  ┗┻┛  ┕┷┙  ┖┸┚
+
+double + single cross:
+  ╒═╤═╕   ╓─╥─╖   ╔═╦═╗
+  ├─┼─┤   ║ ║ ║   ╠═╬═╣
+  ╘═╧═╛   ╙─╨─╜   ╚═╩═╝
+
+arrow → rule joining (Otty extension; ←/↑/→/↓ stem extends to the cell
+edge when the adjacent cell is a connecting box-drawing char, and the
+stem weight follows the neighbor's stroke style).
+NOTE: if you see a visible gap between the arrow tip and the rule
+across the boundary, the join feature is off — turn it on with
+`arrow-box-drawing-join = true` in your config or
+`otty config set arrow-box-drawing-join true`. Default is on.
+
+vertical (↑/↓ joining │ ┃ ║):
+  light            heavy            double
+  ┌──┬──┐          ┏━━┳━━┓          ╔══╦══╗
+  │  │  │          ┃  ┃  ┃          ║  ║  ║
+  ↓  ↓  ↓          ↓  ↓  ↓          ↓  ↓  ↓
+
+  ↑  ↑  ↑          ↑  ↑  ↑          ↑  ↑  ↑
+  │  │  │          ┃  ┃  ┃          ║  ║  ║
+  └──┴──┘          ┗━━┻━━┛          ╚══╩══╝
+
+horizontal (←/→ joining ─ ━ ═):
+  light            heavy            double
+  ┌─────┐          ┏━━━━━┓          ╔═════╗
+  │ ←──┤          ┃ ←━━━┫          ║ ←═══╣
+  ├──→ │          ┣━━━→ ┃          ╠═══→ ║
+  └─────┘          ┗━━━━━┛          ╚═════╝
+
+bidirectional (←  → on the same horizontal rule):
+  ←──────→        ←━━━━━━→        ←══════→
+
+inline arrow stays font-styled — only connects when the adjacent cell
+is itself a connecting box-drawing char with the matching segment:
+  press ↓ to scroll · price ↑ 5% · CPU ↓ idle · log ← stderr
+
+flow diagram — common usage in architecture sketches:
+  ┌─────────────────────────────────────┐
+  │ root                                │
+  │  ┌──────┐    ┌────────────┐         │
+  │  │ in   │ ←→ │ controller │         │
+  │  └──────┘    └─────┬──────┘         │
+  └────────────────────┼────────────────┘
+                       │
+       ┌───────────────┼───────────────┐
+       ↓               ↓               ↓
+    worker A        worker B        worker C
+
+shell pipeline — the arrow's stem joins the rule to the chevron (most
+terminals leave a gap between an arrow glyph and the line it points at;
+Otty extends the stem to the cell edge at the neighbor's stroke weight):
+  [38;2;126;186;120m$ ls -la | grep .rs 2>err.log | sort -u >out.txt[0m
+
+  ╭───────────╮     ╭───────────╮     ╭───────────╮
+  │   ls -la  │────→│  grep .rs │────→│  sort -u  │
+  ╰───────────╯     ╰─────┬─────╯     ╰─────┬─────╯
+                          │ 2>              │ >
+                          ↓                 ↓
+                    ╭───────────╮     ╭───────────╮
+                    │  err.log  │     │  out.txt  │
+                    ╰───────────╯     ╰───────────╯

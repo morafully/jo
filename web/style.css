@@ -1,0 +1,347 @@
+/* Jo Light: Jo's own warm light theme, set by eye against Otty's Paper with every value chosen afresh. Two columns, a list and a terminal. */
+/* The terminal's regular weight is ExtraLight: Otty blends glyphs in linear light (font-blending = "linear"), which
+   thins dark text on a light ground; WebKit has no such switch, and ExtraLight comes within a tenth of Otty's ink. Bold stays 700. */
+@font-face { font-family: 'JetBrains Mono'; src: url('/vendor/jbm-200.woff2') format('woff2'); font-weight: 200; font-style: normal; font-display: block; }
+@font-face { font-family: 'JetBrains Mono'; src: url('/vendor/jbm-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+@font-face { font-family: 'JetBrains Mono'; src: url('/vendor/jbm-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: block; }
+@font-face { font-family: 'JetBrains Mono'; src: url('/vendor/jbm-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: block; }
+/* CJK falls back to PingFang, whose ideographs are 1em wide in two JetBrains Mono cells of 1.2em. Otty draws
+   them at that size, so a line of 中文 keeps some air between its characters (its ink is 23 of every 31 pixels);
+   Light beside the terminal's ExtraLight, Semibold beside its bold. */
+@font-face { font-family: 'Jo CJK'; src: local('PingFangSC-Light'); font-weight: 200 300;
+  unicode-range: U+2E80-2FFF, U+3000-303F, U+3040-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF01-FF60, U+FFE0-FFE6, U+20000-2FA1F; }
+@font-face { font-family: 'Jo CJK'; src: local('PingFangSC-Regular'), local('PingFang SC'); font-weight: 400;
+  unicode-range: U+2E80-2FFF, U+3000-303F, U+3040-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF01-FF60, U+FFE0-FFE6, U+20000-2FA1F; }
+@font-face { font-family: 'Jo CJK'; src: local('PingFangSC-Semibold'), local('PingFang SC'); font-weight: 700;
+  unicode-range: U+2E80-2FFF, U+3000-303F, U+3040-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF01-FF60, U+FFE0-FFE6, U+20000-2FA1F; }
+/* CJK punctuation from PingFang, so 'halt' can set 【】 in half their width as Otty's titles are
+   (WebKit knows the family name, Chrome the PostScript name). */
+@font-face { font-family: 'Jo Punct'; src: local('PingFang SC'), local('PingFangSC-Regular');
+  unicode-range: U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65; }
+
+:root {
+  --fg: #1d1c1a;
+  --secondary: #87847a;
+  --tertiary: #bebab0;
+  --accent: #2d5e4c;
+  --panel: #f4f2ed;
+  --surface: #fbfaf6;
+  --border: #dedad0;
+  --hover: #eae7e0;
+  --active: #ffffff;
+  --blocked: #a65b24;
+  --error: #a73f3b;
+  --claude: #a65b24;
+  --radius: 4px;
+  --side: 320px;
+  --top: 32px; /* above the list: room for the hover bar, and for the traffic lights in the Mac app */
+  --mtop: 8px; /* above the terminal */
+  --ui: 'Jo Punct', Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  --mono: 'JetBrains Mono', 'PingFang SC', 'Hiragino Sans GB', Menlo, monospace;
+  color-scheme: light;
+}
+.app-mac { --top: 34.5px; --mtop: 0px; } /* Otty's first group sits 47.5pt down */
+body.noside #side, body.noside #split { display: none; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--surface); color: var(--fg); font: 13px/1.4 var(--ui); -webkit-font-smoothing: antialiased; overflow: hidden; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, textarea { font: inherit; color: var(--fg); }
+[hidden] { display: none !important; }
+
+#app { display: flex; height: 100%; height: 100dvh; }
+
+/* ── list ─────────────────────────────────────────── */
+/* A narrow window keeps both columns; the list gives way first. */
+#side { position: relative; width: min(var(--side), 42vw); flex: none; background: var(--panel); display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+.drag { height: var(--top); flex: none; }
+/* Otty's bar beside the traffic lights: there only while the pointer is in the list. */
+#tools { position: absolute; top: 4px; right: 8px; display: flex; }
+#tools button { position: relative; width: 26px; height: 24px; display: grid; place-items: center; border-radius: var(--radius); color: var(--secondary); opacity: 0; transition: opacity 0.12s; }
+/* Otty keeps the bell up while the inbox is open, the rest only under the pointer. */
+#side:hover #tools button, body.inbox #t-bell { opacity: 1; }
+/* With the list hidden its buttons sit in the title bar after the window buttons, and the toggle stays up. */
+body.noside #tools { top: 7px; left: 78px; right: auto; }
+body.noside #bar:hover #tools button, body.noside #t-side { opacity: 1; }
+.app-mac body.noside #bar { padding: 0 214px; }
+/* A browser has no title bar: one comes up to hold them, the buttons alone at the left. */
+html:not(.app-mac) body.noside #bar { position: relative; display: block; height: 38px; flex: none; }
+html:not(.app-mac) body.noside #bar > :not(#tools) { display: none; }
+html:not(.app-mac) body.noside #tools { left: 8px; }
+#tools button:hover { background: var(--hover); color: var(--fg); }
+#tools #t-more { width: 16px; margin-right: 4px; }
+#tools svg, .row .rx svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+#t-bell.on::after { content: ''; position: absolute; top: 4px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: #3f7fe6; }
+
+/* Otty's inbox, in the list's place while the bell is down. */
+#inbox { flex: 1; overflow-y: auto; padding: 0 7.5px 8px; scrollbar-width: none; }
+#inbox::-webkit-scrollbar { display: none; }
+body.inbox #list, body:not(.inbox) #inbox { display: none; }
+body.inbox #t-bell { background: var(--hover); color: var(--fg); }
+.ib-head { display: flex; align-items: center; height: 22px; margin-top: 2px; padding: 0 10px; color: var(--tertiary); font-weight: 600; font-size: 12px; }
+.ib-sec { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px 0 7px; color: var(--secondary); font-size: 13px; cursor: default; -webkit-user-select: none; user-select: none; }
+.ib-sec .ib-arrow::before { content: ''; display: block; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.3px 1.3px 0; transform: translateY(-2px) rotate(45deg); }
+.ib-sec.shut .ib-arrow::before { transform: rotate(-45deg); }
+.ib-sec .ib-name { flex: 1; }
+.ib-sec .ib-count { color: var(--tertiary); font-size: 12px; }
+.ib-item { margin: 1px 0; padding: 7px 10px 8px; border: 1px solid transparent; border-radius: var(--radius); color: var(--secondary); cursor: default; -webkit-user-select: none; user-select: none; }
+.ib-item:hover { background: var(--hover); color: var(--fg); }
+.ib-item.active { background: var(--active); border-color: var(--border); color: var(--fg); }
+.ib-top { display: flex; align-items: center; min-width: 0; font-size: 13px; }
+.ib-icon { flex: none; width: 13px; height: 13px; margin: 0 7px 0 2px; }
+.ib-icon svg { display: block; width: 13px; height: 13px; }
+.ib-icon .star { fill: none; stroke: #a29f95; stroke-width: 1.5; stroke-linecap: round; }
+.ib-icon .tty rect { fill: #bcb9af; }
+.ib-icon .tty path { fill: none; stroke: #fff; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.ib-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-feature-settings: 'halt'; color: #403e3a; }
+.ib-item:hover .ib-title, .ib-item.active .ib-title { color: var(--fg); }
+.ib-top .gap { flex: 1; }
+.ib-line { margin-top: 2px; font-size: 12px; line-height: 17px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ib-dir { margin-top: 2px; font-size: 12px; line-height: 17px; color: #a3a096; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The last rows fade into the footer instead of being cut by it. */
+#list { flex: 1; overflow-y: auto; padding: 0 7.5px 8px; scrollbar-width: none; mask-image: linear-gradient(#000 calc(100% - 16px), transparent); }
+.list-empty { padding: 40px 12px; text-align: center; color: var(--tertiary); line-height: 2; }
+#list::-webkit-scrollbar { display: none; }
+#split { width: 1px; flex: none; background: var(--border); cursor: col-resize; position: relative; }
+#split::after { content: ''; position: absolute; inset: 0 -3px; }
+
+.group { margin-bottom: 4px; }
+/* Group names start where the titles do, close to their own rows (Otty: 7.5pt below, 20.5pt above). */
+.ghead { display: flex; align-items: center; height: 22px; margin-top: 2px; padding: 0 10px 0 10px; color: var(--tertiary); font-weight: 600; font-size: 12px; -webkit-user-select: none; user-select: none; cursor: default; }
+.ghead .gname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead .gnew { opacity: 0; color: var(--secondary); width: 20px; height: 20px; border-radius: var(--radius); font-size: 15px; line-height: 20px; }
+/* As in Otty, a group shows its + while the pointer is in it, and its name darkens over one of its rows. */
+.group:hover .gnew { opacity: 1; }
+.group:has(.row:hover) .ghead { color: var(--fg); }
+.ghead .gnew:hover { background: var(--hover); }
+.group.collapsed .row { display: none; }
+
+/* Otty's pitch: rows 38pt apart. */
+.row { display: flex; align-items: center; height: 37px; margin: 1px 0; padding: 0 10px 0 5px; border: 1px solid transparent; border-radius: var(--radius); color: var(--secondary); cursor: default; -webkit-user-select: none; user-select: none; }
+.row:hover { background: var(--hover); color: var(--fg); }
+/* Otty's ×: over a row it takes the place of the status mark, which the hover card still gives. */
+.row .rx { display: none; flex: none; width: 18px; height: 18px; margin-left: 4px; place-items: center; border-radius: 50%; color: var(--secondary); }
+.row:hover .rx { display: grid; }
+.row:hover .ind:not(.resume) { display: none; }
+.row .rx:hover { background: #dad7cf; color: var(--fg); }
+.row.active { background: var(--active); border-color: var(--border); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02); }
+.row .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-feature-settings: 'halt'; }
+.p-open { margin-left: -0.5em; }
+.p-close { margin-right: -0.5em; }
+.row .child { color: var(--tertiary); margin-right: 4px; }
+.row .gap { flex: 1 0 8px; }
+.row input.rename { flex: 1 1 auto; min-width: 0; height: 24px; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 6px; background: var(--active); outline: none; font-size: 13px; }
+.row input.rename::selection { background: rgba(45, 94, 76, 0.16); }
+.row:has(input.rename) .gap, .row:has(input.rename) .tagslot, .row:has(input.rename) .meta { display: none; }
+.row .meta { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+/* Otty's drag: the item as it looks, at three quarters, a little see-through; a 2pt accent line where it lands. */
+.drag-ghost { position: fixed; z-index: 61; box-sizing: border-box; margin: 0; opacity: 0.85; pointer-events: none; }
+.drop-line { position: fixed; z-index: 60; height: 2px; background: var(--accent); pointer-events: none; }
+body.list-drag #list { pointer-events: none; }
+/* Otty: a divider adds 16pt between two rows, its line inset like the cards' text. */
+.divider { display: flex; align-items: center; height: 15px; margin: 0 8px; color: var(--tertiary); -webkit-user-select: none; user-select: none; }
+.divider:has(span:empty)::before { content: ''; flex: 1; height: 1px; background: var(--border); }
+.divider span:empty { display: none; }
+/* With words it is a heading like a group's, on the left and with no line. */
+.divider:has(span:not(:empty)) { height: 22px; margin-top: 2px; padding: 0 2px; font-weight: 600; font-size: 12px; }
+.divider span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.divider input.rename { flex: 2; min-width: 0; height: 20px; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 6px; background: var(--active); outline: none; font-size: 11.5px; }
+
+/* which AI: right after the title, where the red box was. Quiet, so color is left for state:
+   Claude, nearly every row, is plain; the others keep a hint of theirs. */
+/* Which AI runs: its own mark after the title, its name on hover. */
+.tagslot, #bar-tag { display: flex; flex: none; }
+.ai { display: block; flex: none; width: 14px; height: 14px; margin-left: 7px; -webkit-user-select: none; user-select: none; }
+.ib-icon .ai { width: 13px; height: 13px; margin: 0; }
+
+/* state, at the far right */
+.ind { flex: none; width: 14px; height: 14px; display: grid; place-items: center; margin-left: 6px; }
+.ind.working::before { content: ''; width: 13px; height: 13px; border-radius: 50%; border: 1.6px solid #d9d6ce; border-top-color: #4d4b47; animation: spin 0.9s linear infinite; }
+.ind.recovering::before { content: ''; width: 13px; height: 13px; border-radius: 50%; border: 1.6px solid #e8e5de; border-top-color: var(--tertiary); animation: spin 1.4s linear infinite; }
+/* Otty's marks: a lighter spinner while only background tasks run, a raised hand while it waits for you,
+   a warning sign when the turn failed, a dot when it finished while you were away. */
+.ind.working.bg::before { border-top-color: #b0ada4; }
+.ind.done::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.ind.blocked::before, .ind.error::before { content: ''; width: 13px; height: 13px; -webkit-mask: var(--mark) center / contain no-repeat; mask: var(--mark) center / contain no-repeat; }
+.ind.blocked::before { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 8V3.8a1 1 0 0 1 2 0V7.5M7.5 7V2.8a1 1 0 0 1 2 0V7.5M9.5 7.2V3.8a1 1 0 0 1 2 0V8.5'/%3E%3Cpath d='M11.5 6.5a1 1 0 0 1 2 0v3a5 5 0 0 1-5 5h-.8a4 4 0 0 1-3-1.4L2.6 10.6a1 1 0 0 1 1.5-1.3L5.5 10.8V8'/%3E%3C/svg%3E"); background: var(--blocked); }
+.ind.error::before { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M6.7 2.2a1.5 1.5 0 0 1 2.6 0l5.6 10a1.5 1.5 0 0 1-1.3 2.3H2.4a1.5 1.5 0 0 1-1.3-2.3zM8 5.2a.9.9 0 0 0-.9.9l.25 3.6a.65.65 0 0 0 1.3 0l.25-3.6a.9.9 0 0 0-.9-.9zm0 6.1a.85.85 0 1 0 0 1.7.85.85 0 0 0 0-1.7z'/%3E%3C/svg%3E"); background: var(--error); }
+.ind.resume { color: var(--secondary); font-size: 14px; border-radius: var(--radius); }
+.ind.resume:hover { background: var(--hover); color: var(--fg); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Otty keeps the bottom empty: on a desktop this bar is only there to say herdr-core is down. */
+#foot { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px 10px; color: var(--tertiary); }
+#foot:not(:has(.core)), #btn-new, #btn-inbox, #btn-phone { display: none; }
+#foot button { height: 24px; padding: 0 7px; border-radius: var(--radius); color: var(--tertiary); font-size: 12px; }
+#foot button:hover { background: var(--hover); color: var(--secondary); }
+#foot .needs { flex: 1; font-size: 12px; color: var(--blocked); cursor: pointer; padding-left: 4px; }
+#foot .core { color: var(--error); }
+
+/* ── terminal ─────────────────────────────────────── */
+#main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; background: var(--surface); }
+#main .drag { position: absolute; top: 0; left: 0; right: 0; height: var(--mtop); z-index: 2; }
+#bar { display: none; }
+/* Mac: the current session's name over the terminal, centered, and the strip that moves the window. */
+.app-mac #bar { position: relative; display: flex; align-items: center; justify-content: center; gap: 0; height: 38px; flex: none; padding: 0 80px; color: var(--secondary); font-size: 13px; -webkit-user-select: none; user-select: none; }
+.app-mac #bar .back, .app-mac #bar .gap, .app-mac #bar #bar-ind { display: none; }
+.app-mac #bar .btitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-feature-settings: 'halt'; }
+.app-mac #term { padding-top: 4px; }
+/* Otty's inset: its text starts 9pt from the divider. */
+#term { flex: 1; min-height: 0; padding: var(--mtop) 6px 6px 8px; }
+#term .xterm-host { width: 100%; height: 100%; overflow: hidden; }
+#term .xterm { height: 100%; }
+/* xterm 6 paints its viewport black, which shows in the few pixels under the last whole row. */
+#term .xterm, #term .xterm-viewport { background-color: var(--surface) !important; }
+#term .xterm-viewport { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+/* What an input method is still composing, as Otty draws it: in the line's own ink, underlined, the cursor after
+   it, not xterm's white on black. */
+#term .xterm .composition-view { background: var(--surface); color: var(--fg); font-weight: 200; text-decoration: underline; text-underline-offset: 3px; }
+#term .xterm .composition-view::after { content: ''; position: absolute; top: 0; bottom: 0; right: -1ch; width: 1ch; background: var(--fg); }
+/* Bottom right, off the program's first rows. */
+#banner { position: absolute; bottom: 12px; right: 16px; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--active); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05); color: var(--secondary); font-size: 12.5px; white-space: nowrap; }
+#banner button { color: var(--accent); font-weight: 600; }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--tertiary); font-size: 13px; text-align: center; line-height: 2; pointer-events: none; }
+#empty kbd { font: 12px var(--mono); padding: 1px 5px; border: 1px solid var(--border); border-radius: 3px; color: var(--secondary); }
+#composer { display: none; }
+#qpill { position: absolute; top: calc(var(--mtop) + 8px); right: 18px; z-index: 3; height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--active); color: var(--secondary); font-size: 12px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04); }
+.app-mac #qpill { top: 46px; }
+#qpill:hover { color: var(--fg); border-color: var(--secondary); }
+/* ⌘F, at the terminal's top right. */
+#find { position: absolute; top: calc(var(--mtop) + 8px); right: 18px; z-index: 4; display: flex; align-items: center; gap: 2px; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--active); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); }
+.app-mac #find { top: 46px; }
+#find input { width: 180px; border: 0; outline: none; background: none; font: 12.5px var(--mono); }
+#find input::placeholder { color: var(--tertiary); font-family: var(--ui); }
+#find-count { padding: 0 6px; color: var(--tertiary); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#find button { width: 22px; height: 22px; border-radius: var(--radius); color: var(--secondary); font-size: 12px; line-height: 22px; }
+#find button:hover { background: var(--hover); color: var(--fg); }
+/* A link's whole address, at the bottom left as a browser shows one. */
+#tip { position: absolute; left: 14px; bottom: 10px; z-index: 3; max-width: min(720px, calc(100% - 28px)); padding: 4px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--active); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05); color: var(--secondary); font: 11.5px/1.5 var(--mono); word-break: break-all; pointer-events: none; }
+#tip.right { left: auto; right: 16px; }
+#tip .k { margin-right: 8px; color: var(--tertiary); font-family: var(--ui); }
+
+/* ── menus, hover card, quick switch, queue ───────── */
+.menu { position: fixed; z-index: 20; min-width: 190px; padding: 4px; background: var(--active); border: 1px solid var(--border); border-radius: 7px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.1); }
+.menu button { display: flex; align-items: center; width: 100%; height: 26px; padding: 0 10px; border-radius: var(--radius); font-size: 13px; text-align: left; }
+.menu button:hover:not(:disabled) { background: var(--hover); }
+.menu button:disabled { color: var(--tertiary); cursor: default; }
+.menu button kbd { margin-left: auto; padding-left: 16px; font: 12px var(--ui); color: var(--tertiary); }
+.menu .sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.menu .ai { margin: 0 8px 0 0; }
+.menu span.ai { font-size: 12px; line-height: 14px; text-align: center; }
+.menu .tty { display: block; width: 14px; height: 14px; }
+.menu .fold svg { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.menu button .more { margin-left: auto; padding-left: 16px; color: var(--secondary); font-size: 15px; line-height: 1; }
+.menu .tty rect { fill: #bcb9af; }
+.menu .tty path { fill: none; stroke: #fff; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.hovercard { position: fixed; z-index: 15; max-width: 480px; padding: 8px 12px 9px; background: #383733; color: #d6d4cf; border-radius: 4px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); font-size: 12px; line-height: 18px; pointer-events: none; }
+.hovercard > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hovercard .hc-title { color: #fff; font-weight: 600; font-size: 13px; font-feature-settings: 'halt'; }
+.hovercard .hc-dir { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: #a8a59e; }
+.hovercard .hc-dir svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+/* Otty's tips for the list's own buttons: dark, under the button, the keys as caps. */
+.sbtip { position: fixed; z-index: 16; display: flex; align-items: center; gap: 4px; height: 27px; padding: 0 5px 0 10px; background: #383733; color: #fff; border-radius: 5px; font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
+.sbtip:not(:has(kbd)) { padding-right: 10px; }
+.sbtip span { margin-right: 6px; }
+.sbtip kbd { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; background: #57554f; font: 600 11px var(--ui); }
+.card.switch { width: min(560px, calc(100vw - 32px)); padding: 6px; }
+.sw-input { width: 100%; height: 36px; border: 0; outline: none; padding: 0 10px; background: none; font-size: 14px; }
+.sw-list { border-top: 1px solid var(--border); padding-top: 4px; max-height: 60vh; overflow-y: auto; }
+.sw-row { display: flex; align-items: center; height: 32px; padding: 0 10px; border-radius: var(--radius); color: var(--secondary); cursor: default; }
+.sw-row.on { background: var(--hover); color: var(--fg); }
+.sw-row .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-feature-settings: 'halt'; }
+.sw-row .gap { flex: 1 0 8px; }
+.sw-row .sw-group { color: var(--tertiary); font-size: 12px; flex: none; }
+.sw-list .hint { padding: 8px 10px; }
+.sw-head { padding: 8px 10px 2px; color: var(--tertiary); font-size: 11px; }
+#new-history { margin-right: auto; }
+.card.queue .q-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.q-row { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); font-size: 13px; }
+.q-row .q-body { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; cursor: text; }
+.q-row .q-x { flex: none; color: var(--tertiary); font-size: 12px; width: 18px; height: 18px; border-radius: 3px; }
+.q-row .q-x:hover { background: var(--hover); color: var(--fg); }
+.q-text { width: 100%; resize: vertical; min-height: 52px; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; background: var(--surface); outline: none; font-size: 13px; line-height: 1.45; }
+.card.edit { width: min(820px, calc(100vw - 32px)); }
+/* Under the overlay's 14vh, with the title, pictures and buttons still on screen in a short window. */
+.card.edit .q-text { display: block; height: min(640px, calc(86vh - 220px)); resize: none; }
+.card.edit .row-btns .hint { margin-right: auto; align-self: center; }
+.e-pics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.e-pics:empty { display: none; }
+.e-pic { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--tertiary); font: 11px var(--mono); }
+.e-pic:hover { border-color: var(--secondary); color: var(--fg); }
+.e-pic img { display: block; height: 64px; max-width: 128px; object-fit: contain; }
+
+/* ── overlays ─────────────────────────────────────── */
+.overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: start center; padding-top: 14vh; background: rgba(244, 242, 237, 0.55); }
+.card { width: min(460px, calc(100vw - 32px)); background: var(--active); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08); padding: 14px; }
+.card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--secondary); }
+.card .field { display: flex; align-items: center; gap: 8px; height: 34px; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 10px; margin-bottom: 8px; background: var(--surface); }
+.card .field span { color: var(--tertiary); font-size: 12px; flex: none; width: 28px; }
+.card .field input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-family: var(--mono); font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 8px; }
+.chips button { height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 13px; color: var(--secondary); font-size: 12px; background: var(--surface); }
+.chips button:hover, .chips button.on { border-color: var(--secondary); color: var(--fg); }
+.hint { color: var(--tertiary); font-size: 12px; line-height: 1.6; }
+.hint code { font-family: var(--mono); color: var(--secondary); }
+.card .qr svg { display: block; width: 200px; height: 200px; margin: 6px auto 10px; }
+.card .urls { font: 12px/1.7 var(--mono); color: var(--secondary); word-break: break-all; }
+.card .row-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+/* Laid out as the system alert Otty uses: icon, a bold question, what it means, two buttons side by side. */
+.card.ask { width: min(260px, calc(100vw - 32px)); padding: 20px 16px 16px; border-radius: 14px; gap: 0; }
+.card.ask .ask-icon { width: 64px; height: 64px; margin: 0 0 14px 4px; }
+.card.ask h3 { margin: 0 4px 6px; color: var(--fg); font-size: 14px; font-weight: 700; }
+.card.ask p { margin: 0 4px 18px; font-size: 13px; line-height: 1.45; color: var(--fg); }
+.card.ask .ask-line { margin: -8px 4px 18px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--active); outline: none; font-size: 13px; }
+.card.ask .ask-line:focus { border-color: #0a7cff; box-shadow: 0 0 0 3px rgba(10, 124, 255, 0.18); }
+.ask-btns { display: flex; gap: 8px; }
+.ask-btns button { flex: 1; height: 30px; border-radius: 15px; background: var(--hover); color: var(--fg); font-size: 13px; }
+.ask-btns button.primary { background: #0a7cff; color: #fff; }
+.card .row-btns button { height: 28px; padding: 0 12px; border-radius: var(--radius); border: 1px solid var(--border); color: var(--secondary); }
+.card .row-btns button.primary { background: var(--fg); border-color: var(--fg); color: var(--surface); }
+
+/* ── phone: one column at a time ──────────────────── */
+@media (max-width: 720px) and (pointer: coarse) {
+  :root, .app-mac { --top: 0px; --mtop: 0px; }
+  html, body { font-size: 15px; background: var(--panel); }
+  #app { display: block; position: relative; }
+  #side, #main { position: absolute; inset: 0; width: auto; }
+  #split, .drag { display: none; }
+  #side { padding-top: env(safe-area-inset-top); }
+  #list { padding: 4px 10px 10px; }
+  .ghead { height: 38px; font-size: 14px; padding-top: 6px; }
+  .ghead .gnew { opacity: 1; width: 28px; height: 28px; line-height: 28px; font-size: 18px; }
+  .row { height: 48px; padding: 0 12px 0 10px; }
+  .row .title { font-size: 15px; }
+  .ai { width: 16px; height: 16px; }
+  .ib-icon .ai { width: 15px; height: 15px; }
+  #foot, #foot:not(:has(.core)) { display: flex; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+  /* No pointer to raise the list's own buttons: the inbox opens from the bottom bar. */
+  #btn-new, #btn-inbox, #btn-phone { display: inline-block; }
+  body.inbox #btn-inbox { background: var(--hover); color: var(--fg); }
+  /* The inbox at the list's phone sizes. */
+  #inbox { padding: 4px 10px 10px; }
+  .ib-head { height: 30px; font-size: 13px; }
+  .ib-sec { height: 40px; font-size: 14px; }
+  .ib-item { padding: 10px 12px 11px; }
+  .ib-top { font-size: 15px; }
+  .ib-line, .ib-dir { font-size: 13px; line-height: 19px; }
+  #foot button { height: 32px; font-size: 14px; }
+  #main { display: none; }
+  body.show-term #side { display: none; }
+  body.show-term #main { display: flex; }
+  #bar { display: flex; align-items: center; gap: 8px; height: calc(44px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 10px 0 4px; border-bottom: 1px solid var(--border); background: var(--panel); flex: none; }
+  #bar .back { width: 36px; height: 36px; font-size: 24px; color: var(--secondary); }
+  #bar .btitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+  #bar .gap { flex: 1; }
+  #term { padding: 4px 2px 2px 6px; }
+  #banner { top: calc(52px + env(safe-area-inset-top)); bottom: auto; right: auto; left: 50%; transform: translateX(-50%); white-space: normal; width: max-content; max-width: calc(100vw - 24px); }
+  #qpill { position: static; display: block; margin: 0 0 6px auto; }
+  #composer { display: block; flex: none; border-top: 1px solid var(--border); background: var(--panel); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+  #keys { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+  #keys::-webkit-scrollbar { display: none; }
+  #keys button { flex: none; min-width: 38px; height: 32px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--active); color: var(--secondary); font: 13px var(--mono); }
+  #keys button:active { background: var(--hover); }
+  #say { display: flex; gap: 6px; align-items: flex-end; }
+  #say textarea { flex: 1; min-height: 38px; max-height: 30vh; resize: none; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--active); outline: none; font-size: 16px; line-height: 1.35; }
+  #say button { flex: none; height: 38px; padding: 0 14px; border-radius: 8px; background: var(--fg); color: var(--surface); font-weight: 600; }
+  .overlay { padding-top: 10vh; }
+}

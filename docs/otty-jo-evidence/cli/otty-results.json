@@ -1,0 +1,67 @@
+[
+  {
+    "case": "split",
+    "status": "PASS",
+    "observation": "split created a new selectable child; no focus change requested"
+  },
+  {
+    "case": "show",
+    "status": "PASS",
+    "observation": "new child reports the unique temporary working directory"
+  },
+  {
+    "case": "title",
+    "status": "PASS",
+    "observation": "title provided to split was returned by pane show"
+  },
+  {
+    "case": "run",
+    "status": "FAIL",
+    "observation": "exit=7, disabled/refused"
+  },
+  {
+    "case": "capture-scrollback",
+    "status": "SKIP",
+    "observation": "run did not produce the test marker"
+  },
+  {
+    "case": "capture-viewport",
+    "status": "SKIP",
+    "observation": "run did not produce the test marker"
+  },
+  {
+    "case": "exec-streams",
+    "status": "FAIL",
+    "observation": "exit=7, disabled/refused"
+  },
+  {
+    "case": "exit-code",
+    "status": "FAIL",
+    "observation": "exit=7, disabled/refused"
+  },
+  {
+    "case": "link-pane",
+    "status": "PASS",
+    "observation": "scoped URI and expected line semantics; GUI navigation remains a separate check"
+  },
+  {
+    "case": "link-line",
+    "status": "PASS",
+    "observation": "scoped URI and expected line semantics; GUI navigation remains a separate check"
+  },
+  {
+    "case": "link-command",
+    "status": "FAIL",
+    "observation": "exit=4, selector or record unresolved"
+  },
+  {
+    "case": "wait-running",
+    "status": "SKIP",
+    "observation": "could not observe a live busy interval"
+  },
+  {
+    "case": "closure",
+    "status": "SKIP",
+    "observation": "new test split retained for visual review; no tab or pane closed"
+  }
+]

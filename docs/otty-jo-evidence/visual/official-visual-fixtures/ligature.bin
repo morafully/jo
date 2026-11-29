@@ -1,0 +1,7 @@
+arrows:    ->  <-  =>  <=  -->  <--  <->
+compare:   ==  !=  <=  >=  ===  !==
+logic:     &&  ||  ??  !!
+haskell:   >>=  >=>  <$>  <*>  <|>
+scope:     ::  ++  ..  ...
+examples:  let f = x => x + 1;   if (a != b) a -> b;   xs |> map(f)
+(if your font has no ligatures these render as separate glyphs — that's fine.)

@@ -1,0 +1,7 @@
+Simplified:  你好，世界！Otty 终端模拟器就绪。
+Traditional: 你好，世界！終端機測試完成。
+Japanese:    こんにちは、世界！オッティ ターミナル エミュレータ。
+Korean:      안녕하세요, 세계! 오티 터미널 에뮬레이터.
+Fullwidth:   ＡＢＣＤＥ ＡＢＣＤＥ １２３４５
+Mixed:       hello 你好 123 日本語 abc 한국어
+(each CJK char should take 2 cells of width; mis-alignment = rendering bug.)

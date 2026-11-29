@@ -1,0 +1,236 @@
+{
+  "方式": "Official local downstream behavior from isolated A/B configuration, font import/filter and invalid input. No live-app effect asserted.",
+  "隔离核验": [
+    "config path and --local path report distinct private locations",
+    "write to a self-created sibling control file denied and original bytes unchanged",
+    "two explicit config files persisted different font sizes, both read back using a fresh process and matching origin_path",
+    "machine-local overlay took precedence; unsetting overlay exposed the main value and did not alter sibling config",
+    "validated scratch config; child OS sandbox denies network, home reads, writes outside permit root, and process forks; no Otty IPC socket"
+  ],
+  "源结果SHA256": "8b35c6411723462508e1c1823a0a7d73f6ec1530bfb142b5accb66bf528dc948",
+  "初轮记录": [
+    {
+      "case": "sample-output-true-color",
+      "status": "PASS",
+      "observation": {
+        "config_key": "foreground",
+        "sample": "true-color",
+        "default": "#d4d4d4",
+        "after": "#123456",
+        "sha_A": "84bfd8cc31003ab186c086367e9ada3fdba767663bc8547cbf24bd517dbf061b",
+        "sha_B": "84bfd8cc31003ab186c086367e9ada3fdba767663bc8547cbf24bd517dbf061b",
+        "equal": true,
+        "bytes_A": 3491,
+        "bytes_B": 3491
+      }
+    },
+    {
+      "case": "sample-output-256color",
+      "status": "FAIL",
+      "reason": "changed configuration source did not match fixture"
+    },
+    {
+      "case": "sample-output-styles",
+      "status": "PASS",
+      "observation": {
+        "config_key": "text-bold",
+        "sample": "styles",
+        "default": "auto",
+        "after": "off",
+        "sha_A": "b15640331ccc9b1c9aa7fc6c48043e57ff93a026f8fec7b0eb10eb6168b1344e",
+        "sha_B": "b15640331ccc9b1c9aa7fc6c48043e57ff93a026f8fec7b0eb10eb6168b1344e",
+        "equal": true,
+        "bytes_A": 1461,
+        "bytes_B": 1461
+      }
+    },
+    {
+      "case": "sample-output-ligature",
+      "status": "PASS",
+      "observation": {
+        "config_key": "font-ligatures",
+        "sample": "ligature",
+        "default": "dlig",
+        "after": "off",
+        "sha_A": "93d51c2dd9ec038ff86b9e7cf9e2c0f0e6d991a8e82cc9615860c7d1f2c0dbd5",
+        "sha_B": "93d51c2dd9ec038ff86b9e7cf9e2c0f0e6d991a8e82cc9615860c7d1f2c0dbd5",
+        "equal": true,
+        "bytes_A": 314,
+        "bytes_B": 314
+      }
+    },
+    {
+      "case": "sample-output-font-blending",
+      "status": "PASS",
+      "observation": {
+        "config_key": "font-blending",
+        "sample": "font-blending",
+        "default": "srgb-over",
+        "after": "macos-like",
+        "sha_A": "056e1c3947514bfba1b8ba0f53b00247c6d1016bf6e2d750de2390cd45c95c2c",
+        "sha_B": "056e1c3947514bfba1b8ba0f53b00247c6d1016bf6e2d750de2390cd45c95c2c",
+        "equal": true,
+        "bytes_A": 997,
+        "bytes_B": 997
+      }
+    },
+    {
+      "case": "sample-output-cjk",
+      "status": "PASS",
+      "observation": {
+        "config_key": "font-size",
+        "sample": "cjk",
+        "default": "13",
+        "after": "27",
+        "sha_A": "ad5d08ed91002773941df712b88a14520db38484593b5988627a953d7e60510c",
+        "sha_B": "ad5d08ed91002773941df712b88a14520db38484593b5988627a953d7e60510c",
+        "equal": true,
+        "bytes_A": 472,
+        "bytes_B": 472
+      }
+    },
+    {
+      "case": "sample-output-unicode",
+      "status": "PASS",
+      "observation": {
+        "config_key": "font-family",
+        "sample": "unicode",
+        "default": "JetBrains Mono",
+        "after": "Menlo",
+        "sha_A": "0a35a917f871f1d9fa10323e190d0cfbeb0b03d61196a93ead5a5a6fc3b47666",
+        "sha_B": "0a35a917f871f1d9fa10323e190d0cfbeb0b03d61196a93ead5a5a6fc3b47666",
+        "equal": true,
+        "bytes_A": 4327,
+        "bytes_B": 4327
+      }
+    },
+    {
+      "case": "font-import-local-file-and-apply",
+      "status": "PASS",
+      "observation": {
+        "matched_private_copy": true,
+        "family": "Office Code Pro",
+        "font_sha256": "a610363a0748871d111fabbbbd815295f416fcef4c4f244f4537b2b6c1101126"
+      }
+    },
+    {
+      "case": "font-import-changes-user-filter",
+      "status": "PASS",
+      "observation": {
+        "imported_user_filter_matches": 1,
+        "independent_user_filter_matches": 0
+      }
+    },
+    {
+      "case": "font-apply-writes-effective-family",
+      "status": "PASS",
+      "observation": {
+        "font_family_after": "Menlo",
+        "restored_named_family_in_private_file": true
+      }
+    },
+    {
+      "case": "invalid-local-font-empty",
+      "status": "PASS",
+      "observation": {
+        "exit": 2,
+        "number_files_in_private_fonts_after": 0,
+        "family_remained_default": true,
+        "diagnostic_emitted": true
+      }
+    },
+    {
+      "case": "invalid-local-font-bad-file",
+      "status": "PASS",
+      "observation": {
+        "exit": 2,
+        "number_files_in_private_fonts_after": 0,
+        "family_remained_default": true,
+        "diagnostic_emitted": true
+      }
+    },
+    {
+      "case": "config-validate-unknown",
+      "status": "PASS",
+      "observation": {
+        "validation_exit": 0,
+        "json_ok": true,
+        "response_keys": [
+          "local_path",
+          "path",
+          "valid"
+        ],
+        "diagnostic_emitted": false,
+        "effective_key": "font-size",
+        "effective_value": "13",
+        "bytes_unchanged": true
+      }
+    },
+    {
+      "case": "config-validate-bad-number",
+      "status": "FAIL",
+      "reason": "get font-size: 8 error: parse error: line 1: font-size: invalid float literal"
+    },
+    {
+      "case": "config-validate-incomplete-quote",
+      "status": "PASS",
+      "observation": {
+        "validation_exit": 0,
+        "json_ok": true,
+        "response_keys": [
+          "local_path",
+          "path",
+          "valid"
+        ],
+        "diagnostic_emitted": false,
+        "effective_key": "font-family",
+        "effective_value": "\"incomplete",
+        "bytes_unchanged": true
+      }
+    },
+    {
+      "case": "config-validate-duplicates",
+      "status": "PASS",
+      "observation": {
+        "validation_exit": 0,
+        "json_ok": true,
+        "response_keys": [
+          "local_path",
+          "path",
+          "valid"
+        ],
+        "diagnostic_emitted": false,
+        "effective_key": "font-size",
+        "effective_value": "22",
+        "bytes_unchanged": true
+      }
+    }
+  ],
+  "判定口径": "样例结果为 A/B/A 字节对照。相同字节只表明 CLI 始终生成同一演示输入。字体测试在独立临时 HOME 中实际导入原版自带字体，在本身用户字体筛选与另一个空 HOME 对照。异常配置测试同时核实原内容未被 validator 修改。",
+  "补测源SHA256": "92804e93800598c39d91c3fc5316402839540c5b1ef827156add3d4344428e0a",
+  "定向补测": [
+    {
+      "case": "256color-palette-member",
+      "baseline_equals_changed": true,
+      "length_A": 4891,
+      "length_B": 4891,
+      "sha_A": "a4a17a038d2d8777e70e5a66ddb686c503396cdf198814f7a16ae46194bd0fad",
+      "sha_B": "a4a17a038d2d8777e70e5a66ddb686c503396cdf198814f7a16ae46194bd0fad",
+      "disk_input_and_effective_member_proved": true,
+      "aggregate_show_origin": "default",
+      "outcome": "observed"
+    },
+    {
+      "case": "bad-number-validation-and-effective-read",
+      "validate_exit": 8,
+      "get_exit": 8,
+      "validate_mentions_float": true,
+      "get_mentions_float": true,
+      "bytes_unchanged": true,
+      "validate_json_ok": null,
+      "get_json_ok": null,
+      "outcome": "observed"
+    }
+  ],
+  "补测错误": null
+}

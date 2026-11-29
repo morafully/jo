@@ -1,0 +1,33 @@
+plain                  | [0mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [0mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [0mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+bold                   | [1mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [1mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [1mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+italic                 | [3mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [3mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [3mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+underline              | [4mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [4mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [4mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+bold+italic            | [1;3mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [1;3mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [1;3mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+bold+underline         | [1;4mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [1;4mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [1;4mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+italic+underline       | [3;4mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [3;4mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [3;4mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+bold+italic+underline  | [1;3;4mASCII: The quick brown fox jumps over the lazy dog 0123456789[0m   [1;3;4mCJK  : 中文测试 日本語テスト 한국어 테스트 全形：ＡＢＣ １２３[0m   [1;3;4mmix  : hello 你好 123 world 日本語 bye 한국어[0m   
+
+alphabet progression (look for weight/slant/underline consistency):
+  plain                  | [0mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  plain                  | [0m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  bold                   | [1mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  bold                   | [1m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  italic                 | [3mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  italic                 | [3m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  underline              | [4mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  underline              | [4m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  bold+italic            | [1;3mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  bold+italic            | [1;3m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  bold+underline         | [1;4mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  bold+underline         | [1;4m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  italic+underline       | [3;4mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  italic+underline       | [3;4m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+  bold+italic+underline  | [1;3;4mABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz[0m
+  bold+italic+underline  | [1;3;4m春夏秋冬 東西南北 一二三四 五六七八 九十百千万[0m
+
+styles should differ pairwise:
+  bold vs plain — glyph strokes thicker
+  italic vs plain — glyphs slanted right (synthesized for CJK)
+  underline vs plain — single line below baseline, unbroken across CJK
+  bold+italic vs bold — same weight + slant combined
+  bold+italic+underline — all three traits stacked on the same run

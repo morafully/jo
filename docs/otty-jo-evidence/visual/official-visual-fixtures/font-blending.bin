@@ -1,0 +1,13 @@
+Compare stem thickness across `font-blending` modes — eyeball against macOS GUI (TextEdit).
+Re-run after `otty config set font-blending {srgb-over|macos-like|linear|perceptual}`.
+Under `macos-like`, regular-weight rows should differ by bg luminance; bold rows should look identical across buckets.
+
+  dark    #000000 | regular | [48;2;0;0;0m[38;2;255;255;255m[22mAaBbCc 真要省 200 MB 的可执行清单[0m
+  dark    #000000 | bold    | [48;2;0;0;0m[38;2;255;255;255m[1mAaBbCc 真要省 200 MB 的可执行清单[0m
+
+  medium  #7f7f7f | regular | [48;2;127;127;127m[38;2;255;255;255m[22mAaBbCc 真要省 200 MB 的可执行清单[0m
+  medium  #7f7f7f | bold    | [48;2;127;127;127m[38;2;255;255;255m[1mAaBbCc 真要省 200 MB 的可执行清单[0m
+
+  light   #ffffff | regular | [48;2;255;255;255m[38;2;0;0;0m[22mAaBbCc 真要省 200 MB 的可执行清单[0m
+  light   #ffffff | bold    | [48;2;255;255;255m[38;2;0;0;0m[1mAaBbCc 真要省 200 MB 的可执行清单[0m
+

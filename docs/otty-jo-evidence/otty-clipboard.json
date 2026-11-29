@@ -1,0 +1,62 @@
+{
+  "来源": "Otty 原版桌面原生菜单；NSPasteboard.general 仅在本轮 QA 标记出现时记录六个布尔值。整屏普通格式有两次相同回读。",
+  "原始日志SHA256": "71867fdc6f417ca65e1ed8e77c068e10d182f87e5c34a2b09e33011a189de0b0",
+  "标志": {
+    "color": "含所选彩色标记",
+    "plain": "含另一行普通标记",
+    "exactColor": "普通文本等于所选标记",
+    "esc": "含 ANSI ESC[",
+    "html": "剪贴板声明 HTML",
+    "rtf": "剪贴板声明 RTF"
+  },
+  "逐项": {
+    "action-copy_screen": {
+      "color": true,
+      "plain": true,
+      "exactColor": false,
+      "esc": false,
+      "html": false,
+      "rtf": false
+    },
+    "action-copy_screen_with_style": {
+      "color": true,
+      "plain": true,
+      "exactColor": false,
+      "esc": false,
+      "html": true,
+      "rtf": true
+    },
+    "action-copy_screen_as_ansi": {
+      "color": true,
+      "plain": true,
+      "exactColor": false,
+      "esc": true,
+      "html": false,
+      "rtf": false
+    },
+    "copy": {
+      "color": true,
+      "plain": false,
+      "exactColor": true,
+      "esc": false,
+      "html": false,
+      "rtf": false
+    },
+    "action-copy_with_style": {
+      "color": true,
+      "plain": false,
+      "exactColor": true,
+      "esc": false,
+      "html": true,
+      "rtf": true
+    },
+    "action-copy_as_ansi": {
+      "color": true,
+      "plain": false,
+      "exactColor": false,
+      "esc": true,
+      "html": false,
+      "rtf": false
+    }
+  }
+}

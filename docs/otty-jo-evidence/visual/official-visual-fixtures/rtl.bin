@@ -1,0 +1,17 @@
+Bidirectional (RTL) text — Hebrew / Arabic reordered per the Unicode
+bidi algorithm. Needs the `bidi` config (on by default — check with
+`otty config get bidi`).
+
+embedded RTL run (English base — the RTL word reorders in place):
+  Hebrew:  hello שלום עולם world
+  Arabic:  open مرحبا بالعالم now
+  digits:  total עברית 2024 ok
+
+pure RTL line (RTL base — hugs the right edge, reads right-to-left):
+שלום עולם
+مرحبا بالعالم
+
+Correct rendering: the Hebrew/Arabic reads right-to-left, and the two
+pure-RTL lines sit against the right margin; Latin words and numbers
+stay left-to-right. If the RTL text looks reversed or left-aligned,
+BiDi is off — enable it with `otty config set bidi true`.

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f4f2ed">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Jo">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>Jo</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <div class="drag"><div id="tools">
+      <button id="t-new" data-tip="新建会话" data-keys="⌘ T"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button><button id="t-more" data-tip="新建选项"><svg viewBox="0 0 16 16"><path d="M5 6.5l3 3 3-3"/></svg></button><button id="t-phone" data-tip="在手机上打开"><svg viewBox="0 0 16 16"><rect x="4.5" y="2" width="7" height="12" rx="1.5"/><path d="M7 11.5h2"/></svg></button><button id="t-bell" data-tip="收件箱 — 每个会话在做什么"><svg viewBox="0 0 16 16"><path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg></button><button id="t-side" data-tip="切换侧栏" data-keys="⇧ ⌘ L"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
+    </div></div>
+    <div id="list"></div>
+    <div id="inbox"></div>
+    <footer id="foot">
+      <button id="btn-new" title="新建（⌘N；⌘T 在当前目录开 shell）">＋ 新建</button>
+      <span class="needs" id="needs"></span>
+      <button id="btn-inbox" title="收件箱 — 每个会话在做什么">收件箱</button>
+      <button id="btn-phone" title="在手机上打开">手机</button>
+    </footer>
+  </aside>
+  <div id="split"></div>
+  <main id="main">
+    <div class="drag"></div>
+    <header id="bar">
+      <button class="back" id="btn-back" aria-label="返回">‹</button>
+      <span class="btitle" id="bar-title"></span>
+      <span id="bar-tag"></span>
+      <span class="gap"></span>
+      <span id="bar-ind"></span>
+    </header>
+    <div id="term"></div>
+    <div id="find" hidden>
+      <input id="find-text" placeholder="查找" spellcheck="false" autocomplete="off" autocapitalize="off">
+      <span id="find-count"></span>
+      <button id="find-prev" title="上一个（⇧↩ 或 ⌘⇧G）">↑</button>
+      <button id="find-next" title="下一个（↩ 或 ⌘G）">↓</button>
+      <button id="find-close" title="关闭（Esc）">✕</button>
+    </div>
+    <div id="tip" hidden></div>
+    <div id="banner" hidden></div>
+    <div id="empty" hidden></div>
+    <div id="composer">
+      <div id="keys"></div>
+      <div id="say">
+        <textarea id="say-text" rows="1" placeholder="发给终端（回车换行，点发送提交）" enterkeyhint="enter" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+        <button id="say-send">发送</button>
+      </div>
+      <input type="file" id="say-file" accept="image/*" hidden>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="new-dlg" hidden>
+  <form class="card" id="new-form" autocomplete="off">
+    <h3>新会话</h3>
+    <label class="field"><span>目录</span><input id="new-cwd" list="new-dirs" spellcheck="false"></label>
+    <datalist id="new-dirs"></datalist>
+    <label class="field"><span>命令</span><input id="new-cmd" placeholder="留空是 shell" spellcheck="false"></label>
+    <div class="chips" id="new-chips">
+      <button type="button" data-cmd="claude">Claude</button>
+      <button type="button" data-cmd="codex">Codex</button>
+      <button type="button" data-cmd="agy">agy</button>
+      <button type="button" data-cmd="">Shell</button>
+    </div>
+    <div class="row-btns"><button type="button" id="new-history">最近关闭的会话…</button><button type="button" id="new-cancel">取消</button><button type="submit" class="primary">打开</button></div>
+  </form>
+</div>
+
+<div class="overlay" id="phone-dlg" hidden>
+  <div class="card">
+    <h3>在手机上打开</h3>
+    <div id="phone-body"></div>
+    <div class="row-btns"><button type="button" id="phone-close">关闭</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="login-dlg" hidden>
+  <form class="card" id="login-form">
+    <h3>连接 Jo</h3>
+    <p class="hint">在 Mac 上运行 <code>jo pair</code> 扫码打开；或把令牌（<code>~/.config/jo/config.json</code> 里的 token）粘贴到这里。</p>
+    <label class="field"><span>令牌</span><input id="login-token" spellcheck="false" autocapitalize="off"></label>
+    <div class="row-btns"><button type="submit" class="primary">连接</button></div>
+  </form>
+</div>
+
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "app": "Jolin 0.1.0 (build 1)",
+  "pasteboard_types": [
+    "public.utf8-plain-text",
+    "NSStringPboardType",
+    "com.apple.WebKit.custom-pasteboard-data"
+  ],
+  "selection": {
+    "plain_text_equals_color_marker": true,
+    "also_contains_plain_marker": false,
+    "contains_ansi_escape": false,
+    "html": false,
+    "rtf": false
+  },
+  "select_all": {
+    "complete_color_output_line": true,
+    "complete_plain_output_line": true,
+    "contains_ansi_escape": false,
+    "html": false,
+    "rtf": false
+  }
+}

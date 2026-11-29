@@ -1,0 +1,117 @@
+{
+  "来源": "Otty 1.6.5 原版图形终端，经 Codex Computer Use 启动；由新窗内启动命令确认自身面板、目录、所属标签与窗口，所有后续选择器只指向本次新建对象。",
+  "源结果SHA256": "ad14972f0763134884c6356950f0f26c3e7dbb4f8d08ea7e5daa5e0277c19306",
+  "观察数": {
+    "PASS": 16,
+    "FAIL": 4,
+    "PARTIAL": 1
+  },
+  "验证边界": "结果是对当次断言的观测；ANSI 捕获断言未逐独立记录颜色标记/SGR。tab move 使用 --index 0，resize 为一次在后台标签的立即网格回读。未将断言失败直接定为产品缺陷。",
+  "逐项": [
+    {
+      "case": "window-new-and-scoped-lists",
+      "status": "PASS",
+      "observation": "new private window contains exactly one tab and one pane with matching unique cwd"
+    },
+    {
+      "case": "new-window-startup-command",
+      "status": "PASS",
+      "observation": "startup command wrote a marker in its caller-verified cwd"
+    },
+    {
+      "case": "busy-wait-timeout",
+      "status": "PASS",
+      "observation": "code 9 while fixture still busy"
+    },
+    {
+      "case": "busy-to-idle-wait",
+      "status": "PASS",
+      "observation": "wait called while busy and returned after completion marker"
+    },
+    {
+      "case": "capture-viewport",
+      "status": "PASS",
+      "observation": "scoped rendered marker matched"
+    },
+    {
+      "case": "capture-scrollback",
+      "status": "PASS",
+      "observation": "scoped rendered marker matched"
+    },
+    {
+      "case": "capture-ansi",
+      "status": "FAIL",
+      "observation": "expected marker/SGR not found or rc=0"
+    },
+    {
+      "case": "last-command-link",
+      "status": "PASS",
+      "observation": "OSC 133 command record produced scoped line URI"
+    },
+    {
+      "case": "wait-known-tab",
+      "status": "PASS",
+      "observation": "idle fixture target returned 0"
+    },
+    {
+      "case": "wait-known-window",
+      "status": "PASS",
+      "observation": "idle fixture target returned 0"
+    },
+    {
+      "case": "window-show",
+      "status": "PASS",
+      "observation": "read back exact created window"
+    },
+    {
+      "case": "window-rename",
+      "status": "PASS",
+      "observation": "read back requested window title"
+    },
+    {
+      "case": "new-tabs-and-ordered-list",
+      "status": "PASS",
+      "observation": "3 uniquely owned tabs observed in the private window"
+    },
+    {
+      "case": "tab-rename",
+      "status": "FAIL",
+      "observation": "title did not roundtrip"
+    },
+    {
+      "case": "tab-move-first",
+      "status": "FAIL",
+      "observation": "order did not match or rc=2"
+    },
+    {
+      "case": "tab-badge-set-clear",
+      "status": "PARTIAL",
+      "observation": "set/clear rc=0/0; no transportable before/after proof of badge"
+    },
+    {
+      "case": "split-size-title-cwd",
+      "status": "PASS",
+      "observation": "new right split with size requested 40; child cwd matched, count rose from 3 to 4 (pixel ratio not asserted)"
+    },
+    {
+      "case": "resize-grid",
+      "status": "FAIL",
+      "observation": "no grid change (54, 45) -> (54, 45); rc=0"
+    },
+    {
+      "case": "close-owned-split",
+      "status": "PASS",
+      "observation": "only freshly created idle split removed"
+    },
+    {
+      "case": "close-owned-tab",
+      "status": "PASS",
+      "observation": "only third test tab removed"
+    },
+    {
+      "case": "close-owned-window",
+      "status": "PASS",
+      "observation": "test window no longer resolves (4); original GUI shell untouched"
+    }
+  ]
+}

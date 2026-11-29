@@ -1,0 +1,241 @@
+{
+  "版本": "原版 Otty 1.6.5，公开安装路径；Codex 自带 Computer Use 操作 macOS 原生设置窗口并读取其 AX 树。",
+  "口径": "已观察标签含设置行、页内小节与行内上下文按钮。进入页签及看到标签并不证明设置效果或磁盘持久性。配置、账号、个人路径及动态内容未收录。",
+  "已观察标签": {
+    "General": [
+      "Language",
+      "Shell",
+      "On Launch",
+      "Quit When All Windows Closed",
+      "New Window When All Windows Closed",
+      "Closing Tab",
+      "Closing Window",
+      "Closing Pane",
+      "Ignore Idle Coding Agents",
+      "Hide Close Button Dot",
+      "Auto Update",
+      "Check Update",
+      "Check Now",
+      "Set as Default Terminal",
+      "Install CLI",
+      "Configure…",
+      "Set as Default Terminal for Common Apps",
+      "Finder Integration",
+      "Open System Settings",
+      "Full Disk Access",
+      "Homepage",
+      "Documents",
+      "Credits",
+      "Contact Us"
+    ],
+    "Shell": [
+      "Working Directory",
+      "Shell Integration",
+      "Otty CLI",
+      "Frequent Folders",
+      "Session Restore",
+      "Sound",
+      "Notification",
+      "Terminal Identity"
+    ],
+    "Controls": [
+      "Accept Suggestion",
+      "Candidate Panel",
+      "Inline Suggestion",
+      "Tab to Resolve Paths",
+      "On-device Learning",
+      "Skip Secrets",
+      "Completion Database",
+      "Update Now",
+      "Clear my data",
+      "Download App Rules",
+      "History Scope",
+      "Up Arrow Behavior",
+      "Shift+Arrow Select",
+      "Clear Selection on Typing",
+      "Clear Selection on Copy",
+      "Backspace Deletes Selection",
+      "Scroll Past Last Line",
+      "Scroll Past First Line",
+      "Smooth Scroll",
+      "Open Links With",
+      "Open Files With",
+      "Open Folders With",
+      "Open Scripts From Finder",
+      "Default Git Client",
+      "Open With Apps",
+      "Configure…",
+      "Auto-Detect Link Schemes",
+      "Show Link Previews",
+      "Confirm When Pasting Unsafely",
+      "Mark Bracketed Paste as Safe"
+    ],
+    "Editor": [
+      "Soft Wrap",
+      "Show Line Numbers",
+      "Show Whitespace",
+      "Tab Size",
+      "Scroll Past Last Line",
+      "Vim Keys",
+      "Opening Files",
+      "Open Links & Files With",
+      "Open in Preview / Read-Only"
+    ],
+    "Agents": [
+      "Coding Agents",
+      "OpenCode",
+      "Cursor CLI",
+      "Kimi Code",
+      "Pi",
+      "omp",
+      "Reasonix",
+      "Kiro CLI",
+      "CodeBuddy CLI",
+      "GitHub Copilot CLI",
+      "Add My Agent",
+      "Agent Behavior",
+      "Notifications",
+      "Prevent Sleep While Processing",
+      "Resume Session on Recovery",
+      "Skills",
+      "Copy"
+    ],
+    "View": [
+      "Tab & Title Customization",
+      "By item",
+      "By project",
+      "Project Alias",
+      "Icon",
+      "Title",
+      "Configure…",
+      "Tab Icon & Badge",
+      "Icon and Badge",
+      "Icon Style",
+      "Inactive tab icons",
+      "Web Pane",
+      "Stay Signed In",
+      "Browsing Data",
+      "Clear Data",
+      "Details Panel",
+      "Show this tab in the details panel",
+      "Outline",
+      "Git",
+      "Files",
+      "Add View"
+    ],
+    "Appearance": [
+      "Layout",
+      "Vertical Tabs",
+      "Tabs Top",
+      "Tabs Bottom",
+      "New Tab Position",
+      "Auto Hide Tabs Panel",
+      "Window",
+      "Window Size",
+      "Unfocused Split Opacity",
+      "Theme",
+      "Foreground",
+      "Background",
+      "Terminal Colors",
+      "Window Background",
+      "Container",
+      "Container Background",
+      "Container layout — border, radius, shadow, margin, padding",
+      "Panel Background",
+      "Panel Surface",
+      "Panel Border",
+      "Sidebar",
+      "Sidebar Background",
+      "Sidebar Foreground",
+      "Sidebar Border",
+      "Titlebar",
+      "Titlebar Foreground",
+      "Tab",
+      "Tab (default) Background",
+      "Tab (hover) Background",
+      "Tab (active) Background",
+      "Tab layout — radius, height, padding",
+      "Accent",
+      "Cursor",
+      "Cursor Color",
+      "Text color under cursor",
+      "Selection",
+      "Selection Background",
+      "Selection Foreground",
+      "Duplicate",
+      "Edit Selected Theme",
+      "Open Themes Folder",
+      "Import Theme…",
+      "Use separated theme for dark mode",
+      "Font Size",
+      "Bold"
+    ],
+    "Recipes": [
+      "Command Replay",
+      "Saved Recipes"
+    ],
+    "Key Bindings": [
+      "Global Hotkey",
+      "General",
+      "Tabs",
+      "Pane"
+    ],
+    "Advanced": []
+  },
+  "控件往返": {
+    "Editor": {
+      "Soft Wrap": [
+        1,
+        0,
+        1
+      ],
+      "Show Line Numbers": [
+        1,
+        0,
+        1
+      ],
+      "Show Whitespace": [
+        0,
+        1,
+        0
+      ]
+    },
+    "Controls": {
+      "Clear Selection on Typing": [
+        1,
+        0,
+        1
+      ],
+      "Clear Selection on Copy": [
+        1,
+        0,
+        1
+      ],
+      "Backspace Deletes Selection": [
+        1,
+        0,
+        1
+      ],
+      "Shift+Arrow Select": [
+        1,
+        0,
+        1
+      ],
+      "Smooth Scroll": [
+        1,
+        0,
+        1
+      ],
+      "Show Link Previews": [
+        1,
+        0,
+        1
+      ]
+    }
+  },
+  "条件观察": {
+    "Advanced": "十个侧栏入口之一。多次选中后仍只有设置搜索框和侧栏，AX无内容标题与设置控件；不能据此排除其他运行条件下有内容。",
+    "Appearance": "当前垂直布局下，Titlebar 背景和 Tabbar 控件说明仅水平标签布局适用；面板提供普通色及亮色共16个终端调色板按钮。",
+    "Git专窗": "由 QA 脏目录的 qa-fixture +2、Unstaged (2)、M README.md、? QA-untracked.txt，切到同一分支干净目录，稍后自行刷新为 qa-fixture no remote、Working tree clean。此轮点击文件行未看见行级差异。"
+  }
+}

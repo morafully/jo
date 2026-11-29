@@ -1,0 +1,77 @@
+{
+  "scope": "Jolin 0.1.0 官方 CLI，Codex 内置 Computer Use 从 Jolin 原生终端运行，独立临时 HOME。网络绑定项检查保存值，未为其启动外部监听；通知仅正式 CLI dry-run，未发送。",
+  "results": [
+    {
+      "case": "help-lists-public-commands",
+      "status": "PASS"
+    },
+    {
+      "case": "status-isolated-stopped-service",
+      "status": "PASS"
+    },
+    {
+      "case": "install-claude-and-codex-hooks",
+      "status": "PASS"
+    },
+    {
+      "case": "preserve-existing-hooks-settings-and-modes",
+      "status": "PASS"
+    },
+    {
+      "case": "disabled-codex-hook-feature-notice",
+      "status": "PASS"
+    },
+    {
+      "case": "hook-install-idempotent",
+      "status": "PASS"
+    },
+    {
+      "case": "remove-only-jolin-hooks",
+      "status": "PASS"
+    },
+    {
+      "case": "hook-uninstall-idempotent",
+      "status": "PASS"
+    },
+    {
+      "case": "invalid-existing-settings-preserved",
+      "status": "PASS"
+    },
+    {
+      "case": "save-bind-lan",
+      "status": "PASS"
+    },
+    {
+      "case": "save-bind-tailscale",
+      "status": "PASS"
+    },
+    {
+      "case": "save-bind-127.0.0.1",
+      "status": "PASS"
+    },
+    {
+      "case": "save-bind-local",
+      "status": "PASS"
+    },
+    {
+      "case": "invalid-bind-preserves-current-config",
+      "status": "PASS"
+    },
+    {
+      "case": "enable-notification-config",
+      "status": "PASS"
+    },
+    {
+      "case": "notification-dry-run",
+      "status": "PASS"
+    },
+    {
+      "case": "disable-notification-config",
+      "status": "PASS"
+    },
+    {
+      "case": "restart-reports-uninstalled-service",
+      "status": "PASS"
+    }
+  ]
+}

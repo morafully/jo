@@ -1,0 +1,47 @@
+[
+  {
+    "case": "jolin-new",
+    "status": "PASS",
+    "observation": "new command executed with the requested isolated cwd"
+  },
+  {
+    "case": "jolin-title",
+    "status": "SKIP",
+    "observation": "test from a verified GUI child shell; separate endpoints can reuse terminal IDs"
+  },
+  {
+    "case": "jolin-list",
+    "status": "SKIP",
+    "observation": "public list is unfiltered and would include unrelated sessions"
+  },
+  {
+    "case": "hc-run",
+    "status": "PASS",
+    "observation": "new uniquely named child ran its cwd fixture"
+  },
+  {
+    "case": "hc-get",
+    "status": "PASS",
+    "observation": "selected child reports the requested cwd"
+  },
+  {
+    "case": "hc-wait",
+    "status": "PASS",
+    "observation": "targeted wait returned after the completion marker"
+  },
+  {
+    "case": "hc-read",
+    "status": "PASS",
+    "observation": "new child's retained screen contains unique output"
+  },
+  {
+    "case": "hc-exec",
+    "status": "PASS",
+    "observation": "independent program kept stdout/stderr separate (not exec into a pane)"
+  },
+  {
+    "case": "hc-exit",
+    "status": "PASS",
+    "observation": "independent program exit=17 propagated"
+  }
+]

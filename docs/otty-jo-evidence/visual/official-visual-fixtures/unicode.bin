@@ -1,0 +1,60 @@
+Otty Unicode / i18n smoke sheet.  Eyeball against a reference (TextEdit or
+a browser): marks must attach to the right base, clusters must not double
+or smear into the next cell, and the │…│ width markers should line up.
+
+── Complex-script shaping — base + stacked / reordered marks ────────────
+Thai       ภาษาไทย: สวัสดีครับ น้ำ ผู้ใช้ ก่า ก้า ก๊า ก๋า
+Thai vowel สระบน: กิ กี กึ กื   สระล่าง: กุ กู   วรรณยุกต์: กา ก่า ก้า ก๊า ก๋า
+Lao        ພາສາລາວ ສະບາຍດີ
+Khmer      ភាសាខ្មែរ សួស្ដី
+Myanmar    မြန်မာဘာသာ မင်္ဂလာပါ
+Devanagari हिन्दी: नमस्ते दुनिया   (क् + ष ⇒ क्ष conjunct; ि reorders before its base)
+Bengali    বাংলা: নমস্কার   (ক্ষ, দ্ধ — conjunct ligatures)
+Tamil      தமிழ்: வணக்கம்
+  Vowels / tone marks must sit ON the consonant.  If one doubles or drifts
+  a cell to the right, cluster shaping is broken.
+
+── Bidirectional / RTL — needs `bidi` (otty config get bidi) ────────────
+Arabic     العربية: مرحبا بالعالم   (letters join contextually: ﻡ ﻤ ﻣ)
+Hebrew     embedded: total עברית 2024 ok      pure RTL: שלום עולם
+  Arabic letters should connect; RTL runs read right-to-left.  Full demo:
+  otty features try rtl
+
+── Combining marks & normalization — NFC and NFD must look identical ────
+NFC (precomposed)  café  naïve  Düsseldorf  Œuvre  Tiếng Việt được trường
+NFD (base+mark)    café  naïve  Düsseldorf   (e+◌́, i+◌̈, u+◌̈)
+Hangul   precomposed 한국어   vs   jamo ᄒ+ᅡ+ᆫ = 한   (should compose to one block)
+Stacked  ó̧̂̃̈  è́̆̌  A̧̖̣   (many marks on one base — stay 1 cell)
+
+── East-Asian width — the │…│ pipes must stay evenly spaced ─────────────
+narrow     │a│b│c│d│e│        (1 cell each)
+wide CJK   │中│文│日│本│         (2 cells each)
+fullwidth  │Ａ│Ｂ│Ｃ│１│２│         (U+FF21… wide Latin / digits)
+halfwidth  │ｱ│ｲ│ｳ│ｶ│ﾀ│        (U+FF61… narrow katakana, 1 cell)
+ambiguous  ★ ① ─ ※ § ¶ ‰ Ω    (`widen-ambiguous` flips these 1 ↔ 2 cells)
+mixed      hello 你好 123 こんにちは abc 한국어   (no overlap / clipping)
+
+── Emoji clusters — one grapheme stays one cluster, however many points ─
+skin tone  👍 👍🏻 👍🏼 👍🏽 👍🏾 👍🏿
+ZWJ        👨‍👩‍👧‍👦  👩‍💻  🧑‍🚀  🏳️‍🌈  🏴‍☠️
+flags      🇺🇸 🇯🇵 🇨🇳 🇹🇭 🇩🇪 🇫🇷 🇰🇷   (regional-indicator pairs)
+keycaps    1️⃣ 2️⃣ 3️⃣ #️⃣ *️⃣      VS16: ☀︎/☀️  ❤︎/❤️  ✔︎/✔️   (text vs emoji)
+  Full demo: otty features try emoji
+
+── Zero-width & invisible — markers reveal them; text must not break ────
+ZWSP   word​break        (U+200B — may wrap here, no glyph)
+ZWNJ   لا vs ل‌ا          (U+200C — suppresses the Arabic join)
+ZWJ    A‍B               (U+200D — joiner between non-joiners is inert)
+NBSP   1 000 km          (U+00A0 — space that must not line-break)
+SHY    super­cali­fragi   (U+00AD — only appears at a wrap point)
+lone   Á  =  Á          (combining acute after bare ASCII 'A')
+
+── Astral plane — code points > U+FFFF (surrogate pairs in UTF-16) ──────
+math       𝐁𝐨𝐥𝐝  𝐼𝑡𝑎𝑙𝑖𝑐  𝔉𝔯𝔞𝔨𝔱𝔲𝔯  𝔻𝕠𝕦𝕓𝕝𝕖  𝒮𝒸𝓇𝒾𝓅𝓉  𝟙𝟚𝟛
+enclosed   Ⓞⓣⓣⓨ  🅾🆃🆃🆈   symbols ⨌ ∰ ⅀ ℵ
+CJK ext-B  𠀀 𡨸 𪜀 𫝀   (supplementary ideographs — width 2)
+ancient    Deseret 𐐀  Gothic 𐌰  Phoenician 𐤀  Cuneiform 𒀀  Hieroglyph 𓀀
+
+If anything renders as tofu (□), doubles, smears into the next cell, or the
+│ pipes zig-zag, that's a shaping / width / atlas bug — report it with this
+output and your font config (font-family + font-family-fallback).

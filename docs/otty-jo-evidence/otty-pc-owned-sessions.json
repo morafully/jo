@@ -1,0 +1,39 @@
+{
+  "环境": "原版 Otty 版本及已安装 agy 1.5.19。Codex 内置 Computer Use 从桌面 Jolin 的测试 shell 启动官方 Otty CLI。",
+  "范围": "SSH、agy 各在新建无聚焦 Otty 窗中运行。验证只读这两扇窗的窗格，任务结束后逐一关闭并确认查不到。另一个已知归属的测试窗只核对聚焦。",
+  "首轮": "第一次沿隔离 HOME 的默认套接字未得到窗格，两个初始化断言中止。第二次用安装版正在监听的公开 --socket 选项取得下列结果。",
+  "SSH": {
+    "方法": "常规 OpenSSH -tt，用临时密钥认证本机固定回应测试服务。已有独立 otty connect 请求需另验。",
+    "new_window_exit": 0,
+    "private_window": true,
+    "ready": true,
+    "ack": true,
+    "bye": true,
+    "exit_zero": true,
+    "server_supported": true,
+    "owned_process_finished": true,
+    "test_window_closed": true
+  },
+  "agy": {
+    "方法": "在隔离 HOME 中启动真实 agy，允许本机回环。未发生外部 OAuth 或模型请求。",
+    "new_window_exit": 0,
+    "private_window": true,
+    "login_page": true,
+    "oauth": true,
+    "cloud_project": true,
+    "agent_metadata_matched": true,
+    "owned_process_finished": true,
+    "test_window_closed": true
+  },
+  "聚焦": {
+    "方法": "指定唯一测试窗并核对标题、其唯一标签、唯一窗格及专用工作目录；分别读取执行 window focus 前后的 focused。",
+    "window_show_exit": 0,
+    "exact_title_matched": true,
+    "one_owned_tab_pane_and_cwd": true,
+    "focused_before": false,
+    "focus_exit": 0,
+    "post_show_exit": 0,
+    "focused_after": true,
+    "scope_confirmed_after": true
+  }
+}

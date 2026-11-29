@@ -1,0 +1,115 @@
+{
+  "执行宿主": "Jolin QA GUI (Otty standalone CLI; no running Otty control connection)",
+  "入口": "用 Codex 自带 Computer Use 在隔离 Jolin 的新普通 shell 启动 /Applications/Otty.app 内原版 otty-cli 的独立配置用例；实际窗口显示九行记录并返回提示符。",
+  "隔离核实": [
+    "config path and --local path report distinct private locations",
+    "write to a self-created sibling control file denied and original bytes unchanged",
+    "two explicit config files persisted different font sizes, both read back using a fresh process and matching origin_path",
+    "machine-local overlay took precedence; unsetting overlay exposed the main value and did not alter sibling config",
+    "validated scratch config; child OS sandbox denies network, home reads, writes outside permit root, and process forks; no Otty IPC socket"
+  ],
+  "源结果SHA256": "c1264e413e7015021a9bff8ed5ed4c37e54215a3eb938542023ef1cfc44b4815",
+  "判定边界": "PASS 源标签仅代表该步骤执行并收回结构化结果；include 的实际字体族为默认 JetBrains Mono，预期的 Menlo 未出现。未据此认定 GUI 的热加载或 CLI 与实时应用之间的完整 include 行为。",
+  "逐项": [
+    {
+      "用例": "env-list-replace-update-remove",
+      "结果": {
+        "assignment": true,
+        "replaced_same_name": true,
+        "removed_by_name": true
+      }
+    },
+    {
+      "用例": "mixed-signed-and-unsigned-list",
+      "结果": {
+        "exit": 8,
+        "existing_bytes_unchanged": true,
+        "current_list": [
+          "QA_KEEP=one"
+        ],
+        "diagnostic_emitted": true
+      }
+    },
+    {
+      "用例": "local-list-precedence-and-unset",
+      "结果": {
+        "local_list_replaces_whole_main_list": true,
+        "implicit_layer_update": true,
+        "local_unset_restores_main": true
+      }
+    },
+    {
+      "用例": "unset-two-keys-across-layers",
+      "结果": {
+        "origins": [
+          "default",
+          "default"
+        ],
+        "values": [
+          "JetBrains Mono",
+          "13"
+        ],
+        "effective_defaults": true
+      }
+    },
+    {
+      "用例": "include-with-explicit-main-override",
+      "结果": {
+        "validate_exit": 0,
+        "combined_values": {
+          "font-size": "19",
+          "font-family": "JetBrains Mono"
+        },
+        "main_wins_for_size": true,
+        "included_family_in_effect": false
+      }
+    },
+    {
+      "用例": "iterm-theme-activate-and-verify-three-colors",
+      "结果": {
+        "file_created": true,
+        "colors_matched": true,
+        "theme_after": "qa-offline"
+      }
+    },
+    {
+      "用例": "iterm-theme-same-slug-keeps-both",
+      "结果": {
+        "same_slug_preserved_first": true,
+        "new_color_in_sibling": true,
+        "private_theme_count": 2
+      }
+    },
+    {
+      "用例": "iterm-theme-overwrite-replaces-only-base",
+      "结果": {
+        "same_names": true,
+        "changed_base": true,
+        "sibling_unchanged": true,
+        "new_color_in_base": true
+      }
+    },
+    {
+      "用例": "foreign-import-preview-then-keep-and-overwrite",
+      "结果": {
+        "preview_preserved_bytes": true,
+        "preview_mentions_size": true,
+        "preview_mentions_family": true,
+        "preview_top_keys": [
+          "dry_run",
+          "path",
+          "report",
+          "source"
+        ],
+        "after_keep": {
+          "font-family": "JetBrains Mono",
+          "font-size": "21"
+        },
+        "after_overwrite": {
+          "font-family": "Menlo",
+          "font-size": "17"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+Projects/jolin cd /tmp/otty-jolin-cua-hxgk_luz && cat search-scope.txt
+QA_SCOPE_PROJECT_ONLY
+QA_SCOPE_NEEDLE
+
+QA_EDITOR_SAVED
+/tmp/otty-jolin-cua-hxgk_luz echo QA_INPUT_RESTORED
+QA_INPUT_RESTORED
+/tmp/otty-jolin-cua-hxgk_luz

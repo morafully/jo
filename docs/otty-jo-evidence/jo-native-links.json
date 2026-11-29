@@ -1,0 +1,31 @@
+{
+  "读取方式": "仅监听 127.0.0.1，以请求路径精确计数。每轮通过 Jolin 安装版的专用普通 shell 启动，一个完整 URL 只对应一个合成路径；外部浏览器未参与界面检查。",
+  "直接按修饰键点击": {
+    "计数": {
+      "wrapped": 0,
+      "osc8": 0
+    },
+    "原始结果SHA256": "3f4dbf92c69cb0494dc51d81ce29908b00dfc322e0c7cb36cbf112a2e702b80e"
+  },
+  "先普通点击定位再按修饰键点击": {
+    "计数": {
+      "wrapped": 1,
+      "osc8": 1,
+      "baseline": 1,
+      "truncated_wrap": 0,
+      "other": 1
+    },
+    "原始结果SHA256": "b591199e667b9a89812638229bd885af88db0c8fa217c3a5824035da4cdead48"
+  },
+  "文件和箱线表": {
+    "计数": {
+      "absolute": 1,
+      "space": 0,
+      "table": 1,
+      "other": 1
+    },
+    "原始结果SHA256": "2cfaf623fbd9b466696d1671dcbc06e1daff49cf369670cc330a399d3f258ede"
+  },
+  "文件名有空格的提示": "原文件位于 <QA>/file-targets-…/QA 带空格.html。点击末段时，Jolin 的悬停提示显示 <QA>/带空格.html。首个不含空格的路径和带空格路径分别对应不同的仅回环图片请求。",
+  "计数口径": "wrapped 表示路径与全部115个查询字符及末尾标记完全匹配，osc8 是显式超链接，baseline 是普通短 URL。absolute 和 space 分别是从两个本机 HTML 加载的图片。table 是表格两行拼接后的完整路径。other 仅代表不匹配已知路由的请求。"
+}
