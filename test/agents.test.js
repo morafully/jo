@@ -7,6 +7,11 @@ const claude = { argv: ['claude', '--dangerously-skip-permissions'], name: '2.1.
 const codex = { argv: ['node', '/Users/u/.npm-global/bin/codex'], name: 'node', pid: 44700 };
 const agy = { argv: ['agy', '--dangerously-skip-permissions'], name: 'agy', pid: 47353 };
 const zsh = { argv: ['/bin/zsh', '-l'], name: 'zsh', pid: 42916 };
+// TRAE CLI as ps and lsof saw it here (Coco 0.121.1, TRAE CLI Next 0.217.0 behind the same name); Doubao
+// CLI 2.38.4 starts from its npm launcher, as Codex does.
+const coco = { argv: ['traecli', '-y'], name: 'traecli', pid: 5532, exe: '/Users/u/.local/share/coco/coco' };
+const traex = { argv: ['traecli'], name: 'traecli', pid: 11039, exe: '/Users/u/.local/share/traex/releases/0.217.0-aarch64-apple-darwin/traex' };
+const doubao = { argv: ['node', '/opt/homebrew/bin/doubao', '--dangerously-bypass-approvals-and-sandbox'], name: 'node', pid: 52001 };
 
 test('agent from 7501 app, else from the foreground command', () => {
   assert.equal(agentOf({ foreground: claude, status: { app: 'claude-code', state: 'idle' } }), 'claude');
@@ -14,6 +19,14 @@ test('agent from 7501 app, else from the foreground command', () => {
   assert.equal(agentOf({ foreground: agy, status: { app: 'antigravity', state: 'blocked' } }), 'agy');
   assert.equal(agentOf({ foreground: { argv: ['bash', '/x/claude-sg'], name: 'bash' }, status: { app: 'claude-code', state: 'working' } }), 'claude');
   assert.equal(agentOf({ foreground: { argv: ['vim', 'x'], name: 'vim' } }), null);
+});
+
+test('TRAE CLI is Coco or Next by the executable behind its name; Doubao by its launcher', () => {
+  assert.equal(agentOf({ foreground: coco, status: null }), 'trae');
+  assert.equal(agentOf({ foreground: traex, status: null }), 'traex');
+  assert.equal(agentOf({ foreground: { ...traex, exe: null }, status: null }), 'trae');
+  assert.equal(agentOf({ foreground: { ...coco, exe: '/bin/bash' }, status: null }), 'trae');
+  assert.equal(agentOf({ foreground: doubao, status: null }), 'doubao');
 });
 
 test('a shell in front is never an agent, even with a stale status', () => {
@@ -68,6 +81,12 @@ test('resume lines keep the permission flag the session ran with', () => {
   assert.equal(resumeLine('agy', null, agy.argv), 'agy --dangerously-skip-permissions --continue');
   assert.equal(resumeLine('claude', 'x', ['claude-sg', '--verbose']), 'claude-sg --verbose --resume x');
   assert.deepEqual(keptFlags('claude', claude.argv), ['--dangerously-skip-permissions']);
+  assert.equal(resumeLine('trae', 'e322523c-5cd8-4095-99cc-5aba5e235357', coco.argv), 'traecli -y --resume e322523c-5cd8-4095-99cc-5aba5e235357');
+  assert.equal(resumeLine('trae', null, ['-y']), 'traecli -y --resume');
+  assert.equal(resumeLine('traex', null, traex.argv), 'traex resume --last');
+  assert.equal(resumeLine('traex', null, ['-y']), 'traex resume -y --last');
+  assert.equal(resumeLine('doubao', null, doubao.argv), 'doubao --dangerously-bypass-approvals-and-sandbox -c');
+  assert.equal(resumeLine('doubao', 'abc', []), 'doubao --resume abc');
 });
 
 test('resume records round-trip through a label', () => {
@@ -76,6 +95,8 @@ test('resume records round-trip through a label', () => {
   assert.deepEqual(decodeResume(encodeResume(r)), r);
   assert.deepEqual(decodeResume('agy::77'), { agent: 'agy', id: null, pid: 77, flags: [] });
   assert.equal(decodeResume('vim:x:1'), null);
+  assert.equal(decodeResume('constructor:x:1'), null);
+  assert.deepEqual(decodeResume('traex::77:-y'), { agent: 'traex', id: null, pid: 77, flags: ['-y'] });
 });
 
 test('a hook record is read only when it is whole', () => {

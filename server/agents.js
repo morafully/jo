@@ -7,6 +7,11 @@ export const AGENTS = {
   claude: { label: 'Claude', apps: ['claude-code', 'claude'], bin: /^claude([-_.].*)?$/ },
   codex: { label: 'Codex', apps: ['codex'], bin: /^codex([-_.].*)?$/ },
   agy: { label: 'agy', apps: ['antigravity', 'agy'], bin: /^(agy|antigravity)$/ },
+  // TRAE CLI: Coco answers to these names, and TRAE CLI Next takes them over once you let it switch, so the
+  // executable behind them (`foreground.exe`, looked up by Sessions) tells the two apart.
+  trae: { label: 'TRAE', apps: [], bin: /^(traecli|trae-cli|trae-agent|coco)$/, cmd: 'traecli' },
+  traex: { label: 'TRAE', apps: [], bin: /^traex$/ },
+  doubao: { label: '豆包', apps: [], bin: /^doubao$/ },
 };
 
 const SHELLS = new Set(['zsh', 'bash', 'sh', 'fish', 'nu', 'dash', 'ksh', 'tcsh', 'login', 'pwsh']);
@@ -36,7 +41,8 @@ export function agentOf(term) {
   const argv = fg.argv || [];
   let bin = base(argv[0] || fg.name);
   if (INTERPRETERS.has(bin) && argv[1]) bin = base(argv[1]);
-  for (const [key, a] of Object.entries(AGENTS)) if (a.bin.test(bin)) return key;
+  // The executable goes first when Sessions looked it up; a wrapper script's is its shell, so the name still counts.
+  for (const b of fg.exe ? [base(fg.exe), bin] : [bin]) for (const [key, a] of Object.entries(AGENTS)) if (a.bin.test(b)) return key;
   return null;
 }
 
@@ -237,19 +243,27 @@ const KEEP_FLAGS = {
   claude: ['--dangerously-skip-permissions', '--verbose', '--ide', '--chrome'],
   codex: ['--dangerously-bypass-approvals-and-sandbox', '--yolo', '--full-auto', '--search'],
   agy: ['--dangerously-skip-permissions'],
+  trae: ['--yolo', '-y'],
+  traex: ['-y', '--dangerously-bypass-approvals-and-sandbox', '--yolo'],
+  doubao: ['--dangerously-bypass-approvals-and-sandbox'],
 };
 
 // The shell line that reopens a conversation: `claude --resume <id>`, `codex resume <id>`,
-// `agy --conversation <id>` (or `agy --continue` when its id is unknown).
+// `agy --conversation <id>` (or `agy --continue` when its id is unknown), `traecli --resume <id>` (Coco
+// picks one itself without), `traex resume --last`, `doubao --resume <id>` (or `doubao -c`, the folder's
+// latest).
 export function resumeLine(agent, id, argv = []) {
   const flags = (KEEP_FLAGS[agent] || []).filter((f) => argv.includes(f));
   let bin = argv[0] && !INTERPRETERS.has(base(argv[0])) ? argv[0] : null;
-  if (!bin || !AGENTS[agent].bin.test(base(bin))) bin = agent;
+  if (!bin || !AGENTS[agent].bin.test(base(bin))) bin = AGENTS[agent].cmd || agent;
   bin = base(bin);
   let parts;
   if (agent === 'claude') parts = [bin, ...flags, '--resume', id];
   else if (agent === 'codex') parts = [bin, 'resume', ...flags, id || '--last'];
   else if (agent === 'agy') parts = id ? [bin, ...flags, '--conversation', id] : [bin, ...flags, '--continue'];
+  else if (agent === 'trae') parts = [bin, ...flags, '--resume', id];
+  else if (agent === 'traex') parts = [bin, 'resume', ...flags, id || '--last'];
+  else if (agent === 'doubao') parts = id ? [bin, ...flags, '--resume', id] : [bin, ...flags, '-c'];
   else return null;
   return parts.filter(Boolean).map(shellQuote).join(' ');
 }
@@ -273,6 +287,6 @@ export function encodeResume({ agent, id, pid, flags = [] }) {
 }
 
 export function decodeResume(s) {
-  const m = String(s || '').match(/^(claude|codex|agy):([^:]*):(\d+)(?::([^:]*))?$/);
-  return m ? { agent: m[1], id: m[2] || null, pid: Number(m[3]), flags: m[4] ? m[4].split(',') : [] } : null;
+  const m = String(s || '').match(/^([a-z]+):([^:]*):(\d+)(?::([^:]*))?$/);
+  return m && Object.hasOwn(AGENTS, m[1]) ? { agent: m[1], id: m[2] || null, pid: Number(m[3]), flags: m[4] ? m[4].split(',') : [] } : null;
 }

@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/platform-macOS-1A1A1A?style=flat-square" alt="macOS">
   <img src="https://img.shields.io/badge/node-%E2%89%A522-339933?style=flat-square" alt="Node 22+">
   <a href="https://github.com/herdrdev/herdr-core"><img src="https://img.shields.io/badge/runtime-herdr--core-287A3D?style=flat-square" alt="herdr-core"></a>
-  <img src="https://img.shields.io/badge/agents-Claude%20%C2%B7%20Codex%20%C2%B7%20agy-D97757?style=flat-square" alt="Claude · Codex · agy">
+  <img src="https://img.shields.io/badge/agents-Claude%20%C2%B7%20Codex%20%C2%B7%20agy%20%C2%B7%20TRAE%20%C2%B7%20%E8%B1%86%E5%8C%85-D97757?style=flat-square" alt="Claude · Codex · agy · TRAE · 豆包">
 </div>
 
 ## 缘起
@@ -22,9 +22,9 @@ Jo 是我自用的 AI 终端，Mac App 和命令都叫 Jo（`jo`）。界面参�
 
 ## 特性
 
-- **关窗不断**：所有程序都跑在 herdr-core 里。关掉窗口、重启 Jo，程序照常跑；重启电脑后，终端在原目录回来，Claude / Codex / agy 的对话自动接上
+- **关窗不断**：所有程序都跑在 herdr-core 里。关掉窗口、重启 Jo，程序照常跑；重启电脑后，终端在原目录回来，Claude / Codex / agy / TRAE / 豆包的对话自动接上
 - **Mac 和手机同一批会话**：手机浏览器打开就是同一个列表、同一批终端，经 Tailscale 或局域网 HTTPS 访问，扫码配对；手机上有输入框（中文输入法直接用）和常用键
-- **一眼看清每个 Agent**：标题后带 Claude / Codex / agy 的图标；行尾标出正在跑、等你、出错、没看时跑完、重启后可恢复和排队条数，看一眼就算已读，所有设备同步
+- **一眼看清每个 Agent**：标题后带 Claude / Codex / agy / TRAE / 豆包的图标；行尾标出正在跑、等你、出错、没看时跑完、重启后可恢复和排队条数，看一眼就算已读，所有设备同步
 - **等你的不会漏**：`⌘⇧U` 跳到等你的会话；收件箱列出每个会话在做什么；离开电脑时，有 Agent 等你或跑完了，发一张飞书卡片叫你回来
 - **消息排队**：`⌘⇧M` 排一句话，Agent 这一轮结束后自动发出，一次一条，重启不丢
 - **关掉也能找回**：`⇧⌘T` 重开刚关的，回到原目录和原位置，Agent 接上原对话；`⌘Y` 找回 30 天内关掉的会话，顺带搜本机其他 Claude / Codex 对话
@@ -74,7 +74,7 @@ git clone https://github.com/morafully/jo.git ~/Projects/jo && ~/Projects/jo/ins
 
 ```sh
 jo ls                     # 会话、状态、AI、分组、标题
-jo new claude             # 在当前目录新开并运行 claude（也可 codex、agy 等任意命令）
+jo new claude             # 在当前目录新开并运行 claude（也可 codex、agy、traecli、doubao 等任意命令）
 jo new --cwd ~/x          # 在 ~/x 开 shell
 jo new --after t3 claude  # 放在 t3 正下方
 jo title "【进行中】…"     # 在 Jo 的终端里给当前会话起名

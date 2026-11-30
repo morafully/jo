@@ -184,6 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         field.stringValue = input["value"] as? String ?? ""
         field.placeholderString = input["placeholder"] as? String
         alert.accessoryView = field
+        // Laid out first: runModal's own layout hands the first responder back to the panel, and the field is never
+        // edited, so it shows no caret. Laid out here, the field keeps it, its text selected as in the page.
+        alert.layout()
         alert.window.initialFirstResponder = field
         DispatchQueue.main.async { replyHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil, nil) }
     }

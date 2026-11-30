@@ -222,7 +222,7 @@ async function route(req, res, ctx) {
   if (!authed(config, token) || !originOk(req)) return json(res, 401, { error: 'unauthorized' });
 
   if (req.method === 'GET' && p === '/api/state') {
-    return json(res, 200, { sessions: sessions.list(), dividers: sessions.placedDividers(), core: sessions.connected, host: os.hostname(), remote: ctx.remote, autoResume: config.autoResume, home: os.homedir(), awake: { on: config.awake, active: ctx.awake.active } });
+    return json(res, 200, { sessions: sessions.list(), dividers: sessions.placedDividers(), names: sessions.names, core: sessions.connected, host: os.hostname(), remote: ctx.remote, autoResume: config.autoResume, home: os.homedir(), awake: { on: config.awake, active: ctx.awake.active } });
   }
   if (req.method === 'GET' && p === '/api/dirs') return json(res, 200, { dirs: dirs(config, sessions) });
   if (req.method === 'GET' && p === '/api/pair') {
@@ -253,7 +253,7 @@ async function route(req, res, ctx) {
     // `after`: start right under that session when it is in the same group (Otty's new-tab-position =
     // after-current, and a fork from `cfork`); else first in the group.
     const order = body.after ? await sessions.orderBelow(String(body.after), cwd) : null;
-    return json(res, 200, { id: await runSession(hc, { cwd, cmd: body.cmd, order, size: body }) });
+    return json(res, 200, { id: await runSession(ctx, { cwd, cmd: body.cmd, order, size: body }) });
   }
   // Which of the paths a terminal row may hold are files, so a name with a space links whole.
   if (p === '/api/exists') {
@@ -278,7 +278,7 @@ async function route(req, res, ctx) {
       fs.writeFileSync(file, c.text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '').trimEnd() + '\n', { mode: 0o600 });
       cmd = `cat '${file}'; rm -f '${file}'`;
     }
-    const rid = await runSession(hc, { cwd: fs.existsSync(c.cwd) ? c.cwd : os.homedir(), cmd, order: c.order, size: body });
+    const rid = await runSession(ctx, { cwd: fs.existsSync(c.cwd) ? c.cwd : os.homedir(), cmd, order: c.order, size: body });
     if (c.title) await hc.call('terminal.label', { terminal: rid, labels: { [L.title]: c.title } });
     ctx.history.forget(c).catch((e) => log(`history: ${e.message}`));
     return json(res, 200, { id: rid });
@@ -291,7 +291,7 @@ async function route(req, res, ctx) {
     if (!fs.existsSync(e.cwd)) return json(res, 400, { error: `没有这个目录：${e.cwd}` });
     const cmd = e.agent ? resumeLine(e.agent, e.sid, e.flags) : '';
     const order = body.after ? await sessions.orderBelow(String(body.after), e.cwd) : null;
-    return json(res, 200, { id: await runSession(hc, { cwd: e.cwd, cmd, order, size: body }) });
+    return json(res, 200, { id: await runSession(ctx, { cwd: e.cwd, cmd, order, size: body }) });
   }
   // 移除所有分隔符.
   if (p === '/api/dividers/clear') {
@@ -303,7 +303,7 @@ async function route(req, res, ctx) {
   if (p === '/api/fork') {
     const f = sessions.forkOf(id);
     if (!f) return json(res, 400, { error: '不是 Agent 会话，或者不知道它的会话 id' });
-    return json(res, 200, { id: await runSession(hc, { cwd: f.cwd, cmd: f.line, order: await sessions.orderBelow(id), size: body }) });
+    return json(res, 200, { id: await runSession(ctx, { cwd: f.cwd, cmd: f.line, order: await sessions.orderBelow(id), size: body }) });
   }
   if (p === '/api/order') {
     const error = await sessions.move(id, body.before ? String(body.before) : null);
@@ -313,6 +313,16 @@ async function route(req, res, ctx) {
   // words or taken away (id: the divider).
   if (p === '/api/divider/new' || p === '/api/divider/move') {
     const error = p.endsWith('/new') ? await sessions.insertDivider(id) : await sessions.moveDivider(id, body.before ? String(body.before) : null);
+    return json(res, error ? 400 : 200, error ? { error } : { ok: true });
+  }
+  // A project's group moved before another group (id: its name; null: to the end).
+  if (p === '/api/group/move') {
+    const error = await sessions.moveGroup(id, body.before ? String(body.before) : null);
+    return json(res, error ? 400 : 200, error ? { error } : { ok: true });
+  }
+  // A project's group renamed on its heading (id: its name); a blank name gives back its folder's.
+  if (p === '/api/group/name') {
+    const error = await sessions.nameGroup(id, String(body.name || '').trim().slice(0, 100));
     return json(res, error ? 400 : 200, error ? { error } : { ok: true });
   }
   if (p === '/api/divider') {
@@ -384,13 +394,14 @@ async function route(req, res, ctx) {
 
 // A new Jo terminal. A command runs in an interactive login shell (so aliases like `cc` work), which
 // stays when it exits.
-async function runSession(hc, { cwd, cmd, order, size }) {
+async function runSession({ hc, sessions }, { cwd, cmd, order, size }) {
   const shell = process.env.SHELL || '/bin/zsh';
   const line = String(cmd || '').trim();
   const argv = line ? [shell, '-l', '-i', '-c', `${line}; exec ${shell} -l -i`] : [];
   const labels = { [L.mine]: '1', ...(order != null ? { [L.order]: String(order) } : {}) };
   const sz = size?.cols > 0 && size?.rows > 0 ? { cols: size.cols, rows: size.rows } : undefined;
   const r = await hc.call('terminal.run', { argv, cwd, keep: true, no_parent: true, labels, display: DISPLAY, size: sz, env: { EDITOR, VISUAL: EDITOR } });
+  await sessions.arrived(r.address);
   return r.address;
 }
 
@@ -415,9 +426,9 @@ function dirs(config, sessions) {
 
 function stateSocket(ws, sessions, edits) {
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
-  send({ t: 'sessions', list: sessions.list(), dividers: sessions.placedDividers(), core: sessions.connected });
+  send({ t: 'sessions', list: sessions.list(), dividers: sessions.placedDividers(), names: sessions.names, core: sessions.connected });
   send({ t: 'edits', list: edits.list() });
-  const onChange = (list, dividers) => send({ t: 'sessions', list, dividers, core: sessions.connected });
+  const onChange = (list, dividers, names) => send({ t: 'sessions', list, dividers, names, core: sessions.connected });
   const onCore = (up) => send({ t: 'core', up });
   const onEdits = (list) => send({ t: 'edits', list });
   sessions.on('change', onChange);

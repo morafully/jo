@@ -13,7 +13,7 @@ export const DOC = 'jo.closed';
 const DAY = 86400000;
 const KEEP_DAYS = 30;
 const KEEP = 200;
-const LABEL = { claude: 'Claude', codex: 'Codex', agy: 'agy' };
+const LABEL = { claude: 'Claude', codex: 'Codex', agy: 'agy', trae: 'TRAE', traex: 'TRAE', doubao: '豆包' };
 const home = os.homedir();
 const codexHome = () => process.env.CODEX_HOME || path.join(home, '.codex');
 

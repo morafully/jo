@@ -14,7 +14,7 @@
   unicode-range: U+2E80-2FFF, U+3000-303F, U+3040-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF01-FF60, U+FFE0-FFE6, U+20000-2FA1F; }
 @font-face { font-family: 'Jo CJK'; src: local('PingFangSC-Semibold'), local('PingFang SC'); font-weight: 700;
   unicode-range: U+2E80-2FFF, U+3000-303F, U+3040-30FF, U+3100-312F, U+3190-31FF, U+3200-33FF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF01-FF60, U+FFE0-FFE6, U+20000-2FA1F; }
-/* CJK punctuation from PingFang, so 'halt' can set 【】 in half their width as Otty's titles are
+/* CJK punctuation from PingFang, so 'halt' can set 【】 in half their width
    (WebKit knows the family name, Chrome the PostScript name). */
 @font-face { font-family: 'Jo Punct'; src: local('PingFang SC'), local('PingFangSC-Regular');
   unicode-range: U+3000-303F, U+FF01-FF0F, U+FF1A-FF20, U+FF3B-FF40, U+FF5B-FF65; }
@@ -54,6 +54,8 @@ input, textarea { font: inherit; color: var(--fg); }
 /* ── list ─────────────────────────────────────────── */
 /* A narrow window keeps both columns; the list gives way first. */
 #side { position: relative; width: min(var(--side), 42vw); flex: none; background: var(--panel); display: flex; flex-direction: column; min-width: 0; container-type: inline-size; }
+/* Otty draws the list with AppKit, whose text macOS thickens; 'antialiased' would leave it a fifth lighter. */
+#side, .drag-ghost { -webkit-font-smoothing: auto; }
 .drag { height: var(--top); flex: none; }
 /* Otty's bar beside the traffic lights: there only while the pointer is in the list. */
 #tools { position: absolute; top: 4px; right: 8px; display: flex; }
@@ -106,41 +108,58 @@ body.inbox #t-bell { background: var(--hover); color: var(--fg); }
 #split::after { content: ''; position: absolute; inset: 0 -3px; }
 
 .group { margin-bottom: 4px; }
-/* Group names start where the titles do, close to their own rows (Otty: 7.5pt below, 20.5pt above). */
-.ghead { display: flex; align-items: center; height: 22px; margin-top: 2px; padding: 0 10px 0 10px; color: var(--tertiary); font-weight: 600; font-size: 12px; -webkit-user-select: none; user-select: none; cursor: default; }
+/* Group names start where the titles do, close to their own rows (Otty: 7.5pt below, 20.5pt above), a size above
+   the titles so a project reads apart from its sessions. */
+.ghead { display: flex; align-items: center; height: 22px; margin-top: 2px; padding: 0 10px 0 10px; color: var(--tertiary); font-weight: 600; font-size: 14px; -webkit-user-select: none; user-select: none; cursor: default; }
 .ghead .gname { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead input.rename { flex: 1 1 auto; min-width: 0; height: 20px; border: 0; padding: 0; background: none; box-shadow: inset 0 -1px var(--accent); outline: none; font: inherit; color: var(--fg); }
+.ghead input.rename::selection { background: rgba(45, 94, 76, 0.16); }
 .ghead .gnew { opacity: 0; color: var(--secondary); width: 20px; height: 20px; border-radius: var(--radius); font-size: 15px; line-height: 20px; }
 /* As in Otty, a group shows its + while the pointer is in it, and its name darkens over one of its rows. */
 .group:hover .gnew { opacity: 1; }
 .group:has(.row:hover) .ghead { color: var(--fg); }
 .ghead .gnew:hover { background: var(--hover); }
-.group.collapsed .row { display: none; }
+/* A project's dividers are part of it and fold with its rows. */
+.group.collapsed .row, .group.collapsed .divider { display: none; }
 
 /* Otty's pitch: rows 38pt apart. */
 .row { display: flex; align-items: center; height: 37px; margin: 1px 0; padding: 0 10px 0 5px; border: 1px solid transparent; border-radius: var(--radius); color: var(--secondary); cursor: default; -webkit-user-select: none; user-select: none; }
-.row:hover { background: var(--hover); color: var(--fg); }
+.row:hover, .row.drag-ghost { background: var(--hover); color: var(--fg); }
 /* Otty's ×: over a row it takes the place of the status mark, which the hover card still gives. */
 .row .rx { display: none; flex: none; width: 18px; height: 18px; margin-left: 4px; place-items: center; border-radius: 50%; color: var(--secondary); }
-.row:hover .rx { display: grid; }
-.row:hover .ind:not(.resume) { display: none; }
+.row:hover .rx, .row.drag-ghost .rx { display: grid; }
+.row:hover .ind:not(.resume), .row.drag-ghost .ind:not(.resume) { display: none; }
 .row .rx:hover { background: #dad7cf; color: var(--fg); }
 .row.active { background: var(--active); border-color: var(--border); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02); }
-.row .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-feature-settings: 'halt'; }
+/* Otty's titles are AppKit's system font at 12pt: the same face here, a little air between 中文 and Latin, and 【】
+   a quarter narrower within the line; one that starts it loses its empty half, so its ink starts the line. */
+.row .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif; text-autospace: normal; }
 .p-open { margin-left: -0.5em; }
 .p-close { margin-right: -0.5em; }
+.row .title .p-open { margin-left: -0.25em; }
+.row .title .p-close { margin-right: -0.25em; }
+.row .title .p-lead { margin-left: -0.55em; }
+.row .title .p-tail { margin-right: -0.5em; }
 .row .child { color: var(--tertiary); margin-right: 4px; }
 .row .gap { flex: 1 0 8px; }
 .row input.rename { flex: 1 1 auto; min-width: 0; height: 24px; border: 1px solid var(--border); border-radius: var(--radius); padding: 0 6px; background: var(--active); outline: none; font-size: 13px; }
 .row input.rename::selection { background: rgba(45, 94, 76, 0.16); }
 .row:has(input.rename) .gap, .row:has(input.rename) .tagslot, .row:has(input.rename) .meta { display: none; }
 .row .meta { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tertiary); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-/* Otty's drag: the item as it looks, at three quarters, a little see-through; a 2pt accent line where it lands. */
-.drag-ghost { position: fixed; z-index: 61; box-sizing: border-box; margin: 0; opacity: 0.85; pointer-events: none; }
+/* Otty's drag: the item as it looks under the pointer, at most 280pt wide, a little see-through, in a window with
+   a shadow; a 2pt accent line where it lands. */
+.drag-ghost { position: fixed; z-index: 61; box-sizing: border-box; margin: 0; opacity: 0.85; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.18)); pointer-events: none; }
 .drop-line { position: fixed; z-index: 60; height: 2px; background: var(--accent); pointer-events: none; }
 body.list-drag #list { pointer-events: none; }
 /* Otty: a divider adds 16pt between two rows, its line inset like the cards' text. */
 .divider { display: flex; align-items: center; height: 15px; margin: 0 8px; color: var(--tertiary); -webkit-user-select: none; user-select: none; }
 .divider:has(span:empty)::before { content: ''; flex: 1; height: 1px; background: var(--border); }
+/* Otty's line under the pointer, and so the one picked up, is half again as thick in the tertiary ink; the one in
+   hand takes the secondary ink, so it still reads through the ghost's see-through; while it is dragged, the one
+   left in place is drawn at 30%. */
+.divider:has(span:empty):hover::before, .divider.drag-ghost:has(span:empty)::before { height: 1.5px; background: var(--tertiary); }
+.divider.drag-ghost:has(span:empty)::before { background: var(--secondary); }
+.divider.dragged:has(span:empty) { opacity: 0.3; }
 .divider span:empty { display: none; }
 /* With words it is a heading like a group's, on the left and with no line. */
 .divider:has(span:not(:empty)) { height: 22px; margin-top: 2px; padding: 0 2px; font-weight: 600; font-size: 12px; }
@@ -307,7 +326,7 @@ body.list-drag #list { pointer-events: none; }
   #split, .drag { display: none; }
   #side { padding-top: env(safe-area-inset-top); }
   #list { padding: 4px 10px 10px; }
-  .ghead { height: 38px; font-size: 14px; padding-top: 6px; }
+  .ghead { height: 38px; font-size: 16px; padding-top: 6px; }
   .ghead .gnew { opacity: 1; width: 28px; height: 28px; line-height: 28px; font-size: 18px; }
   .row { height: 48px; padding: 0 12px 0 10px; }
   .row .title { font-size: 15px; }

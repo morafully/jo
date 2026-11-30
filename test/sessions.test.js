@@ -114,6 +114,8 @@ test('groups keep their place by their oldest session; inside one, new first unl
   // A move or a fork set a key: a1 between a3 and a2.
   const moved = rows.map((r) => (r.id === 'a1' ? { ...r, order: -4 } : r));
   assert.deepEqual(ordered(moved).map((r) => r.id), ['a3', 'a1', 'a2', 'b2', 'b1']);
+  // Groups dragged into an order (`jo.groups`) go that way; a name with no rows is passed over.
+  assert.deepEqual(ordered(rows, ['X', 'B']).map((r) => r.id), ['b2', 'b1', 'a3', 'a2', 'a1']);
   // A helper (`hc run` child) stays under the session that started it; in another group it is that
   // group's own newest row.
   const kids = [...rows, row('k1', 'A', 6, { parent: 'a1' }), row('k2', 'B', 7, { parent: 'a1' })];
@@ -147,6 +149,24 @@ test('a move lands between its new neighbours; across groups it is refused', asy
   // ⌘T under the current row when the new folder is in its group; first in its own group otherwise.
   assert.equal(await s.orderBelow('t2', '/tmp/p'), -1500);
   assert.equal(await s.orderBelow('t2', '/tmp/q'), null);
+});
+
+test('a terminal just started is waited for, so `jo new --after` it goes under it, not first', async () => {
+  const p = (id, created) => term({ address: id, created_ms: created, cwd: '/tmp/p', foreground: { ...zshFg, cwd: '/tmp/p' } });
+  const hc = fakeHc();
+  const s = new Sessions({ hc, config: { autoResume: false, claudeDirs: [] } });
+  s.start();
+  hc.sub.emit('snapshot', [p('t1', 1000)]);
+  assert.equal(await s.arrived('t1'), true);
+  // Before its event, t2 is unknown and a session under it would go first in the group.
+  const coming = s.arrived('t2');
+  assert.equal(await s.orderBelow('t2'), null);
+  hc.sub.emit('event', { type: 'created', terminal: 't2', seq: 2, data: p('t2', 2000) });
+  assert.equal(await coming, true);
+  assert.equal(await s.orderBelow('t2'), -1500);
+  assert.equal(await s.arrived('t3', 50), false);
+  assert.equal(hc.sub.listenerCount('event'), 1);
+  s.stop();
 });
 
 test('dividers belong to the group: one under its last row too, and rows move and close around them', async () => {
@@ -186,6 +206,73 @@ test('dividers belong to the group: one under its last row too, and rows move an
   hc.sub.emit('event', { type: 'doc', seq: 10, data: { name: 'jo.dividers', version: doc.version } });
   await settle();
   assert.deepEqual(at(), []);
+});
+
+test('a project moves as a whole; with no rows it keeps its place, and a new project comes after', async () => {
+  const p = (id, created, cwd) => term({ address: id, created_ms: created, cwd, foreground: { ...zshFg, cwd } });
+  const { s, hc } = withTerms([p('t1', 1000, '/tmp/p'), p('t2', 2000, '/tmp/q'), p('t3', 3000, '/tmp/r'), p('t4', 4000, '/tmp/r')]);
+  // A core that keeps documents by name.
+  const docs = new Map();
+  hc.call = async (method, params) => {
+    hc.calls.push([method, params]);
+    const doc = docs.get(params.name) || { value: null, version: 0 };
+    if (method === 'doc.get') return doc;
+    if (method === 'doc.set') return docs.set(params.name, { value: params.value, version: doc.version + 1 }).get(params.name);
+    return {};
+  };
+  const groups = () => [...new Set(s.list().map((r) => r.group))];
+  assert.deepEqual(groups(), ['P', 'Q', 'R']);
+  assert.equal(await s.moveGroup('R', 'P'), null);
+  assert.deepEqual(groups(), ['R', 'P', 'Q']);
+  assert.deepEqual(s.list().map((r) => r.id), ['t4', 't3', 't1', 't2']);
+  assert.equal(await s.moveGroup('R', null), null);
+  assert.deepEqual(groups(), ['P', 'Q', 'R']);
+  assert.equal(await s.moveGroup('P', 'X'), '没有这个项目');
+  // Q closes, R moves to the top; when Q opens again it is back under P, and a new project comes last.
+  hc.sub.emit('event', { type: 'removed', terminal: 't2', seq: 5 });
+  assert.equal(await s.moveGroup('R', 'P'), null);
+  assert.deepEqual(groups(), ['R', 'P']);
+  hc.sub.emit('event', { type: 'created', terminal: 't5', seq: 6, data: p('t5', 5000, '/tmp/s') });
+  hc.sub.emit('event', { type: 'created', terminal: 't2', seq: 7, data: p('t2', 6000, '/tmp/q') });
+  assert.deepEqual(groups(), ['R', 'P', 'Q', 'S']);
+  // Another writer's order comes in with its event; the groups it does not name go by their oldest session.
+  docs.set('jo.groups', { value: ['S'], version: 9 });
+  hc.sub.emit('event', { type: 'doc', seq: 8, data: { name: 'jo.groups', version: 9 } });
+  await settle();
+  assert.deepEqual(groups(), ['S', 'P', 'R', 'Q']);
+});
+
+test('a project renamed on its heading shows its new name everywhere; blank or its own gives the folder back', async () => {
+  const p = (id, created, cwd) => term({ address: id, created_ms: created, cwd, foreground: { ...zshFg, cwd } });
+  const { s, hc } = withTerms([p('t1', 1000, '/tmp/p'), p('t2', 2000, '/tmp/q')]);
+  const docs = new Map();
+  hc.call = async (method, params) => {
+    hc.calls.push([method, params]);
+    const doc = docs.get(params.name) || { value: null, version: 0 };
+    if (method === 'doc.get') return doc;
+    if (method === 'doc.set') return docs.set(params.name, { value: params.value, version: doc.version + 1 }).get(params.name);
+    return {};
+  };
+  const sent = [];
+  s.on('change', (list, dividers, names) => sent.push(names));
+  assert.equal(await s.nameGroup('P', '豆包'), null);
+  assert.deepEqual(s.names, [{ group: 'P', name: '豆包' }]);
+  assert.equal(await s.nameGroup('Q', '另一个'), null);
+  assert.equal(await s.nameGroup('P', '改了'), null);
+  assert.deepEqual(docs.get('jo.names').value, [{ group: 'Q', name: '另一个' }, { group: 'P', name: '改了' }]);
+  // The group keeps its own name, so its order and dividers stay with it.
+  assert.deepEqual([...new Set(s.list().map((r) => r.group))], ['P', 'Q']);
+  await settle();
+  assert.deepEqual(sent.at(-1), s.names);
+  assert.equal(await s.nameGroup('P', ''), null);
+  assert.equal(await s.nameGroup('Q', 'Q'), null);
+  assert.deepEqual(s.names, []);
+  assert.equal(await s.nameGroup('X', '无'), '没有这个项目');
+  // Another writer's names come in with their event.
+  docs.set('jo.names', { value: [{ group: 'Q', name: '别处改的' }, { group: 1 }], version: 9 });
+  hc.sub.emit('event', { type: 'doc', seq: 5, data: { name: 'jo.names', version: 9 } });
+  await settle();
+  assert.deepEqual(s.names, [{ group: 'Q', name: '别处改的' }]);
 });
 
 test('without hooks a Codex card is read from its conversation, found by the id Jo keeps', async () => {
@@ -316,6 +403,33 @@ test('an agent that exited in the same shell leaves nothing to reopen', async ()
   assert.deepEqual(set('t1'), [{ [L.resume]: '', [L.dir]: '' }]);
   assert.deepEqual(set('t2'), [{ [L.dir]: '' }]);
   assert.deepEqual(set('t3'), []);
+});
+
+test("Coco keeps the conversation whose log it holds open; TRAE CLI Next and Doubao reopen the folder's latest", async () => {
+  const hc = fakeHc();
+  // `lsof -p <pid> -Ffn` as it came back for Coco 0.121.1 and TRAE CLI Next 0.217.0, both started as traecli.
+  const lsof = {
+    601: 'p601\nfcwd\nn/tmp/p\nftxt\nn/Users/u/.local/share/coco/coco\nftxt\nn/usr/lib/dyld\nf12\nn/Users/u/Library/Caches/coco/sessions/e322523c-5cd8-4095-99cc-5aba5e235357/session.log\n',
+    602: 'p602\nfcwd\nn/tmp/p\nftxt\nn/Users/u/.local/share/traex/releases/0.217.0-aarch64-apple-darwin/traex\nftxt\nn/usr/lib/dyld\n',
+  };
+  const looked = [];
+  const exec = (cmd, args) => (looked.push(args[1]), lsof[args[1]]);
+  const s = new Sessions({ hc, config: { autoResume: false, claudeDirs: [], exec } });
+  s.start();
+  hc.sub.emit('snapshot', [
+    term({ foreground: { argv: ['traecli', '-y'], name: 'traecli', pid: 601, cwd: '/tmp/p' } }),
+    term({ address: 't2', pid: 410, foreground: { argv: ['traecli', '-y'], name: 'traecli', pid: 602, cwd: '/tmp/p' } }),
+    term({ address: 't3', pid: 420, foreground: { argv: ['node', '/opt/homebrew/bin/doubao'], name: 'node', pid: 603, cwd: '/tmp/p' } }),
+  ]);
+  await settle();
+  s.stop();
+  const resume = (id) => hc.calls.filter(([m, p]) => m === 'terminal.label' && p.terminal === id).map(([, p]) => p.labels[L.resume]);
+  assert.deepEqual(resume('t1'), ['trae:e322523c-5cd8-4095-99cc-5aba5e235357:400:-y']);
+  assert.deepEqual(resume('t2'), ['traex::410:-y']);
+  assert.deepEqual(resume('t3'), ['doubao::420']);
+  assert.deepEqual(Object.fromEntries(s.list().map((r) => [r.id, [r.agent, r.agentLabel]])), { t1: ['trae', 'TRAE'], t2: ['traex', 'TRAE'], t3: ['doubao', '豆包'] });
+  // Each program is looked up once, and Doubao's not at all.
+  assert.deepEqual(looked, ['601', '602']);
 });
 
 test('the last prompt is read from the transcript into memory, and read again a moment later', async () => {

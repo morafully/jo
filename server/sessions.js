@@ -197,12 +197,16 @@ const keyOf = (r) => r.order ?? -r.created;
 // A helper (`hc run` child) stays under the session that started it, when both are in one group.
 const peerParent = (r, byId) => (r.parent && byId.get(r.parent)?.group === r.group ? r.parent : null);
 
-// Display order; the client groups rows as they come. Groups keep their place by their oldest session.
-// Inside one, rows go by `jo.order`, else -created, so a new session comes first.
-export function ordered(rows) {
+// Display order; the client groups rows as they come. Groups go as `groups` (the `jo.groups` document) lists them,
+// those it does not name after, by their oldest session, so a new session never moves its group. Inside one,
+// rows go by `jo.order`, else -created, so a new session comes first.
+export function ordered(rows, groups = []) {
   const byId = new Map(rows.map((r) => [r.id, r]));
   const oldest = new Map();
   for (const r of rows) oldest.set(r.group, Math.min(oldest.get(r.group) ?? Infinity, r.created || 0));
+  const place = new Map();
+  groups.forEach((g, i) => place.has(g) || place.set(g, i));
+  const rank = (g) => place.get(g) ?? groups.length;
   const kids = new Map();
   const tops = [];
   for (const r of rows) {
@@ -211,7 +215,7 @@ export function ordered(rows) {
     else tops.push(r);
   }
   const cmp = (a, b) => keyOf(a) - keyOf(b) || a.created - b.created;
-  tops.sort((a, b) => oldest.get(a.group) - oldest.get(b.group) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0) || cmp(a, b));
+  tops.sort((a, b) => rank(a.group) - rank(b.group) || oldest.get(a.group) - oldest.get(b.group) || (a.group < b.group ? -1 : a.group > b.group ? 1 : 0) || cmp(a, b));
   const out = [];
   const done = new Set();
   const walk = (r) => {
@@ -260,6 +264,22 @@ export function placeDividers(rows, dividers) {
 }
 
 const dividerOk = (d) => d && typeof d.id === 'string' && typeof d.group === 'string' && Number.isFinite(d.key) && typeof d.text === 'string';
+
+// The projects' groups in the order they were dragged into: the core's `jo.groups` document, a list of names. A
+// group with no rows left keeps its place for when it has one again.
+export const GROUPS = 'jo.groups';
+
+// What a project's group shows in place of its folder's name, renamed on its heading: the core's `jo.names`
+// document, [{group, name}]. The group keeps its own name for its order and dividers.
+export const NAMES = 'jo.names';
+
+// Jo's documents in the core: the field each is read into, what an entry must look like, and its name in a
+// message.
+const DOCS = {
+  [DIVIDERS]: { field: 'dividers', ok: dividerOk, what: '分隔符' },
+  [GROUPS]: { field: 'groups', ok: (g) => typeof g === 'string', what: '项目顺序' },
+  [NAMES]: { field: 'names', ok: (n) => n && typeof n.group === 'string' && typeof n.name === 'string', what: '项目名' },
+};
 
 export function applyEvent(map, ev) {
   const { type, terminal: id, data } = ev;
@@ -322,7 +342,10 @@ export class Sessions extends EventEmitter {
     this.viewers = new Map(); // client → {id, active, at}
     this.labelTimers = new Map();
     this.dividers = []; // the `jo.dividers` document
-    this.dividersVersion = null;
+    this.groups = []; // the `jo.groups` document
+    this.names = []; // the `jo.names` document
+    this.versions = {}; // document name → the version read or written last
+    this.chains = {}; // document name → its changes, one at a time
     this.connected = false;
     this.claudeDirs = config.claudeDirs;
   }
@@ -340,11 +363,12 @@ export class Sessions extends EventEmitter {
         this.track(t, null);
       }
       this.changed();
-      this.loadDividers();
+      for (const name of Object.keys(DOCS)) this.loadDoc(name);
     });
     this.sub.on('event', (ev) => {
       if (ev.type === 'doc') {
-        if (ev.data?.name === DIVIDERS && ev.data.version !== this.dividersVersion) this.loadDividers();
+        const name = ev.data?.name;
+        if (DOCS[name] && ev.data.version !== this.versions[name]) this.loadDoc(name);
         return;
       }
       const before = this.terms.get(ev.terminal);
@@ -368,6 +392,23 @@ export class Sessions extends EventEmitter {
   stop() {
     this.sub?.stop();
     clearInterval(this.poll);
+  }
+
+  // A terminal the core just started is known here only once its event comes. Waits for it (true), or `ms`
+  // (false), so an id handed back works at once: `jo new --after` it, a move, a divider under it. This listener
+  // comes after start()'s, so `terms` already has the event in.
+  arrived(id, ms = 3000) {
+    if (this.terms.has(id)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const done = (ok) => {
+        clearTimeout(timer);
+        this.sub.off('event', check).off('snapshot', check);
+        resolve(ok);
+      };
+      const check = () => this.terms.has(id) && done(true);
+      const timer = setTimeout(() => done(false), ms);
+      this.sub.on('event', check).on('snapshot', check);
+    });
   }
 
   // Agents that do not report 7501 (Codex) also say nothing when a dialog waits for a key: look at
@@ -410,6 +451,7 @@ export class Sessions extends EventEmitter {
         .filter((t) => t.state === 'live')
         .map((t) => view(t, this.side.get(t.address)))
         .sort((a, b) => a.created - b.created),
+      this.groups,
     );
   }
 
@@ -461,7 +503,7 @@ export class Sessions extends EventEmitter {
   async renumber(items) {
     for (const [i, x] of items.entries()) if (!x.divider) await this.labelNow(x.id, { [L.order]: String(i) });
     const keys = new Map(items.map((x, i) => [x.id, i]));
-    if (items.some((x) => x.divider)) await this.updateDividers((list) => list.map((d) => (keys.has(d.id) ? { ...d, key: keys.get(d.id) } : d)));
+    if (items.some((x) => x.divider)) await this.updateDoc(DIVIDERS, (list) => list.map((d) => (keys.has(d.id) ? { ...d, key: keys.get(d.id) } : d)));
     return 0;
   }
 
@@ -477,7 +519,7 @@ export class Sessions extends EventEmitter {
     if (items[i + 1]?.divider) return '这一行下面已经有分隔符';
     const key = between(items[i].key, items[i + 1]?.key) ?? (await this.renumber(items)) + i + 0.5;
     const d = { id: 'd' + crypto.randomBytes(4).toString('hex'), group: top.group, key, text: '' };
-    await this.updateDividers((list) => [...list, d]);
+    await this.updateDoc(DIVIDERS, (list) => [...list, d]);
     return null;
   }
 
@@ -487,7 +529,7 @@ export class Sessions extends EventEmitter {
     if (!d) return '没有这个分隔符';
     const key = await this.keyAt(lineup(this.list(), this.dividers, d.group).filter((x) => x.id !== id), before);
     if (key == null) return '只能在同一组里移动';
-    await this.updateDividers((list) => list.map((x) => (x.id === id ? { ...x, key } : x)));
+    await this.updateDoc(DIVIDERS, (list) => list.map((x) => (x.id === id ? { ...x, key } : x)));
     return null;
   }
 
@@ -497,40 +539,64 @@ export class Sessions extends EventEmitter {
 
   // text: a heading in place of the line; null takes the divider away. No id: every divider goes.
   setDivider(id, text) {
-    return this.updateDividers((list) => (!id ? [] : text == null ? list.filter((d) => d.id !== id) : list.map((d) => (d.id === id ? { ...d, text } : d))));
+    return this.updateDoc(DIVIDERS, (list) => (!id ? [] : text == null ? list.filter((d) => d.id !== id) : list.map((d) => (d.id === id ? { ...d, text } : d))));
   }
 
-  async loadDividers() {
+  // A project's group moves as a whole before another group (null: to the end). The document keeps every group
+  // it knew in its place, those not shown now too, and names the shown ones it did not yet know in their order.
+  async moveGroup(group, before) {
+    const rows = this.list();
+    const shown = new Set(rows.map((r) => r.group));
+    if (!shown.has(group) || (before && !shown.has(before))) return '没有这个项目';
+    if (before === group) return null;
+    await this.updateDoc(GROUPS, (list) => {
+      const names = [...new Set([...list, ...ordered(rows, list).map((r) => r.group)])].filter((g) => g !== group);
+      names.splice(before ? names.indexOf(before) : names.length, 0, group);
+      return names;
+    });
+    return null;
+  }
+
+  // A project's group shows `name` in place of its folder's; blank, or the folder's own, gives that back.
+  async nameGroup(group, name) {
+    if (!this.list().some((r) => r.group === group)) return '没有这个项目';
+    await this.updateDoc(NAMES, (list) => [...list.filter((n) => n.group !== group), ...(name && name !== group ? [{ group, name }] : [])]);
+    return null;
+  }
+
+  async loadDoc(name) {
+    const { field, ok } = DOCS[name];
     try {
-      const r = await this.hc.call('doc.get', { name: DIVIDERS });
-      this.dividers = Array.isArray(r.value) ? r.value.filter(dividerOk) : [];
-      this.dividersVersion = r.version;
+      const r = await this.hc.call('doc.get', { name });
+      this[field] = Array.isArray(r.value) ? r.value.filter(ok) : [];
+      this.versions[name] = r.version;
       this.changed();
     } catch (e) {
-      this.log(`dividers: ${e.message}`);
+      this.log(`${field}: ${e.message}`);
     }
   }
 
-  // Changes the dividers as `change` says, again on a conflict with another writer; one change at a time.
-  updateDividers(change) {
+  // Changes a document as `change` says, again on a conflict with another writer; one change at a time.
+  updateDoc(name, change) {
+    const { field, ok, what } = DOCS[name];
     const run = async () => {
       for (let i = 0; i < 3; i++) {
-        const r = await this.hc.call('doc.get', { name: DIVIDERS });
-        const list = change(Array.isArray(r.value) ? r.value.filter(dividerOk) : []);
+        const r = await this.hc.call('doc.get', { name });
+        const list = change(Array.isArray(r.value) ? r.value.filter(ok) : []);
         try {
-          const w = await this.hc.call('doc.set', { name: DIVIDERS, value: list, version: r.version ?? 0 });
-          this.dividers = list;
-          this.dividersVersion = w.version;
+          const w = await this.hc.call('doc.set', { name, value: list, version: r.version ?? 0 });
+          this[field] = list;
+          this.versions[name] = w.version;
           this.changed();
           return;
         } catch (e) {
           if (e.kind !== 'conflict') throw e;
         }
       }
-      throw new Error('分隔符同时被别处改了，再试一次');
+      throw new Error(`${what}同时被别处改了，再试一次`);
     };
-    this.dividerChain = (this.dividerChain || Promise.resolve()).then(run, run);
-    return this.dividerChain;
+    this.chains[name] = (this.chains[name] || Promise.resolve()).then(run, run);
+    return this.chains[name];
   }
 
   get(id) {
@@ -545,10 +611,10 @@ export class Sessions extends EventEmitter {
       this.changeTimer = null;
       const list = this.list();
       const dividers = placeDividers(list, this.dividers);
-      const key = JSON.stringify([list, dividers]);
+      const key = JSON.stringify([list, dividers, this.names]);
       if (key === this.lastKey) return;
       this.lastKey = key;
-      this.emit('change', list, dividers);
+      this.emit('change', list, dividers, this.names);
     }, 40);
   }
 
@@ -557,6 +623,9 @@ export class Sessions extends EventEmitter {
     const id = t.address;
     const s = this.sideOf(id);
     if (t.state !== 'live' || id.includes('/')) return;
+    // Coco and TRAE CLI Next run under the same names; the executable says which one this is.
+    const fg = t.foreground;
+    if (fg?.pid && !fg.exe && AGENTS.trae.bin.test(path.basename(String(fg.argv?.[0] || fg.name || '')))) fg.exe = this.traeOf(fg.pid).exe;
     const agent = agentOf(t);
     const labels = t.labels || {};
 
@@ -589,6 +658,12 @@ export class Sessions extends EventEmitter {
     if (agent === 'agy') {
       const cur = decodeResume(labels[L.resume]);
       if (!cur || cur.agent !== 'agy' || cur.pid !== t.pid || !cur.id) this.setResume(t, { agent, id: this.agyConversation(t.foreground.pid) });
+    }
+    // Coco names its conversation by the log it keeps open; TRAE CLI Next and Doubao reopen the folder's latest.
+    if (agent === 'trae' || agent === 'traex' || agent === 'doubao') {
+      const sid = agent === 'trae' ? this.traeOf(t.foreground.pid).id : null;
+      const cur = decodeResume(labels[L.resume]);
+      if (sid || !cur || cur.agent !== agent || cur.pid !== t.pid) this.setResume(t, { agent, id: sid });
     }
 
     if (agent) {
@@ -821,6 +896,21 @@ export class Sessions extends EventEmitter {
     } catch {}
     s.set(pid, { id, at: Date.now() });
     return id;
+  }
+
+  // TRAE CLI's executable, and Coco's conversation: it keeps …/coco/sessions/<id>/session.log open.
+  traeOf(pid) {
+    const s = this.traeCache || (this.traeCache = new Map());
+    const hit = s.get(pid);
+    if (hit && Date.now() - hit.at < 30000) return hit;
+    const r = { exe: null, id: null, at: Date.now() };
+    try {
+      const out = this.config.exec('lsof', ['-p', String(pid), '-Ffn']);
+      r.exe = out.match(/^ftxt\nn(.+)$/m)?.[1] || null;
+      r.id = out.match(/\/coco\/sessions\/([\w-]+)\/session\.log$/m)?.[1] || null;
+    } catch {}
+    s.set(pid, r);
+    return r;
   }
 
   // Label writes are coalesced per terminal so a title that changes every second costs one write.

@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | 不用 Orca | 界面冗杂、很多用不上的能力 | 只有列表 + 终端。可以装 hook，但只装状态上报这一种：带标记、可整体卸掉，不装也照常工作（见“状态从哪来”） |
 | 不直接用 Otty | 不持久化、手机上用不了 | 终端交给 herdr-core 持有，界面只是客户端；同一套页面给桌面和手机 |
-| 对齐 Otty | 展示样式和操作原则：左右两列 + 命令行、极简 | 配色是 Jo 自己的浅色主题 Jo Light，整体观感对照 Otty 的 Paper 调，色值都是重新取的，不照搬它的主题文件；行距 38pt、组名、选中态、绿点、转圈都按截图量尺寸；新建/切换/关闭靠快捷键和 `jo` 命令 |
-| 红框 | 标出当前用的是哪个 AI | 标题后紧跟这个 AI 自己的图标（Claude 的菊花、Codex 的结、agy 的像素 A，由 Codex 生图），鼠标停上去显示名字；只在它运行时显示 |
+| 对齐 Otty | 展示样式和操作原则：左右两列 + 命令行、极简 | 配色是 Jo 自己的浅色主题 Jo Light，整体观感对照 Otty 的 Paper 调，色值都是重新取的，不照搬它的主题文件；行距 38pt、选中态、绿点、转圈都按截图量尺寸；组名照 Otty 取色，字号比会话标题大一号，好和会话分开；新建/切换/关闭靠快捷键和 `jo` 命令 |
+| 红框 | 标出当前用的是哪个 AI | 标题后紧跟这个 AI 自己的图标（Claude 的菊花、Codex 的结、agy 的像素 A，由 Codex 生图；TRAE 的方框照它 TUI 里的标志画，豆包的头像取自 Doubao.app 的图标），鼠标停上去显示名字；只在它运行时显示 |
 | 工作台文章 | Agent 工作台的基本能力，界面简化 | 见下面“能力取舍” |
 | 开源方案 | 有开源的就参考并魔改 | 运行时直接用 herdr-core（Apache-2.0）；接入层、状态、远程参考 Paseo / T3 Code / Orca / Persona 的公开实现 |
 | Persona | 设计时支持介入 | Persona 已把 herdr-core 当引擎（它叫“Herdr App”），Jo 不另起协议，见 [persona.md](persona.md) |
@@ -38,8 +38,8 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
                      └───────────────────────────────────────────────────────────┘
 ```
 
-- **jod 可以随时重启**：它不持有任何程序，状态在 core 的标签里（`jo.title` 手动标题、`jo.last` 最后的 Agent 标题、`jo.dir` 分组目录、`jo.seen` 已读时间、`jo.resume` 恢复记录、`jo.hook` Agent hook 上报的状态、`jo.order` 组内排序、`jo.unread` 手动标的未读），分隔线是项目组的，在 core 的 `jo.dividers` 文档里。所以桌面、手机、Persona 看到的标题、分组、顺序、已读都一样。
-- **顺序**：组按组里最早创建的会话排，新建会话不会让组跳位置；组内按 `jo.order` 升序，没有这个标签就用 `-创建时间`，所以新会话在组内第一个。拖动（`/api/order`）把 `jo.order` 写成新邻居两个值的中点，排到组尾用最后一个值 + 1；分叉出来的会话写在原会话和它下一个会话的中点，正好在原会话下方。拖动期间列表不重绘（WebKit 里重绘会让拖动无声结束、收不到 drop），松手后补一次。`hc run` 派出的子会话跟在父会话下面。
+- **jod 可以随时重启**：它不持有任何程序，状态在 core 的标签里（`jo.title` 手动标题、`jo.last` 最后的 Agent 标题、`jo.dir` 分组目录、`jo.seen` 已读时间、`jo.resume` 恢复记录、`jo.hook` Agent hook 上报的状态、`jo.order` 组内排序、`jo.unread` 手动标的未读），分隔线是项目组的，在 core 的 `jo.dividers` 文档里，项目组之间的顺序在 `jo.groups` 文档里，双击组名起的显示名在 `jo.names` 文档里（组本身仍按文件夹名认，顺序和分隔线不受影响）。所以桌面、手机、Persona 看到的标题、分组、顺序、已读都一样。
+- **顺序**：组默认按组里最早创建的会话排，新建会话不会让组跳位置；拖动组名（`/api/group/move`）把各组名字按新顺序写进 `jo.groups`，之后文档里有的组照它排，没有的（新项目）接在后面、仍按最早会话排，暂时没有会话的组也留着原来的位置。组内按 `jo.order` 升序，没有这个标签就用 `-创建时间`，所以新会话在组内第一个。拖动（`/api/order`）把 `jo.order` 写成新邻居两个值的中点，排到组尾用最后一个值 + 1；分叉出来的会话写在原会话和它下一个会话的中点，正好在原会话下方。拖动期间列表不重绘（WebKit 里重绘会让拖动无声结束、收不到 drop），松手后补一次。`hc run` 派出的子会话跟在父会话下面。
 - **core 用干净环境启动**：实测从 Agent 会话里起的 core 会把 `CLAUDE_CODE_CHILD_SESSION` 等变量传给每个 shell，Claude 因此关掉了会话记录。jod 和 `jo` 起 core 时只保留登录本身的变量（同 herdr-core 的 `restart-core.sh`）。
 - **尺寸**：herdr-core 让“最后活跃的查看者”决定终端尺寸。手机打开就按手机宽度重排，回到桌面一聚焦就恢复（已实测交接）。
 
@@ -61,6 +61,9 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 | Claude Code 2.1.311 | `status.app = claude-code`，或 argv[0] | OSC 7501（自带） | `sessions/<pid>.json` 的 `name`（只认 hook / 手动起的名，不认 `<目录>-<n>` 占位名），否则终端标题 | 同一文件的 `sessionId` |
 | agy 1.5.18 | `status.app = antigravity` | OSC 7501（自带，blocked 带原因） | 终端标题 | `presence/<id>.lock`（lsof），否则 `--continue` |
 | Codex 0.153 | argv `node …/codex` | 不发 7501：标题转圈 = 运行中，转完 = 完成（启动时的 MCP 转圈不算）；空闲时读屏底部认对话框 = 等你 | 标题去掉转圈和 ` \| 目录` | 标题里的线程 UUID |
+| TRAE CLI（Coco 0.121.1） | argv[0] 是 `traecli` / `trae-cli` / `trae-agent` / `coco`，且 lsof 看到可执行文件是 `…/coco/coco` | 不发 7501，不设标题：只有读屏认对话框 | 无 | 它开着的 `coco/sessions/<id>/session.log`（lsof），否则 `traecli --resume`（由 Coco 自己挑） |
+| TRAE CLI Next 0.217.0 | 同样的名字，lsof 看到可执行文件是 `…/traex`；或 argv[0] 就是 `traex` | 同上（只看过登录页） | 无 | 拿不到，恢复用 `traex resume --last`（按目录取最近一次） |
+| 豆包 CLI 2.38.4 | argv `node …/doubao`（npm 装的启动脚本） | 同上（没实际跑过） | 无 | 拿不到，恢复用 `doubao -c`（按目录取最近一次） |
 
 这些兜底来源都保留：程序自报的 7501、前台进程、标题、Agent 自己写的会话文件、屏幕文字。Codex 有 hook 记录时不再读屏。
 
@@ -95,7 +98,7 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 | 文章里的能力 | Jo |
 | --- | --- |
 | 并行多个 Agent、一眼看出谁在干活谁在等人 | ✅ 列表 + 行尾标记（照 Otty：转圈、举手、警告、绿点）+ `⌘⇧U` + 铃铛收件箱；悬停卡片照 Otty 给标题、正在跑的命令或最后一句回复、目录 |
-| 几十个会话的组织（Otty 主页对比里缺的） | ✅ 组内拖动排序、新会话和分叉紧跟当前会话（Otty 的 after-current）、分隔线、标为未读、`⌘⇧O` 按名字切换、右键菜单；顺序在 core 标签里、分隔线在 core 文档里，各端一致 |
+| 几十个会话的组织（Otty 主页对比里缺的） | ✅ 组内拖动排序、拖组名整组挪位置、新会话和分叉紧跟当前会话（Otty 的 after-current）、分隔线、标为未读、`⌘⇧O` 按名字切换、右键菜单；组内顺序在 core 标签里，组的顺序和分隔线在 core 文档里，各端一致 |
 | 排队下一句 | ✅ `⌘⇧M` / 手机“排队”：这一轮结束后发出，不插进正在跑的回合 |
 | 终端日常操作 | ✅ `⌘F` 查找、Mac 行编辑键、`⌘K`、⌘ 点击打开链接和文件、表格里被拆开的长链接整条可点、拖文件进来插原路径 |
 | 运行时与界面分离、关窗不断 | ✅ herdr-core |
@@ -114,6 +117,7 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 - 后台任务一直跑（比如 `run_in_background` 起的开发服务器）时，那一行一直是运行中，期间跑完的回合不亮绿点。
 - `todo` 只认 TodoWrite 和 TaskCreate / TaskUpdate 的 hook 数据；本机 Claude 2.1.311 会话里这两类工具都不可用，实际一直为空。
 - agy 的会话 id 只在它持有 presence 锁时拿得到，拿不到时恢复用 `agy --continue`（按目录取最近一次）。
+- TRAE CLI 和豆包 CLI 没有 hook 接入，也不发 7501，行尾只在读屏认出对话框时显示“等你”，看不出运行中和完成。TRAE CLI Next 和豆包 CLI 拿不到会话 id，关掉后 `⇧⌘T` / `⌘Y` 只能当普通 shell 找回（原目录和屏幕文字），不续接对话；重启后按目录续接最近一次，同一目录开过几个会话时可能接错。这两个只在没登录时看过，登录后的标题、对话框和续接都还没在真实会话里验证。
 - 远程机器（`hc machine add`）的终端会出现在列表里（组名前带机器名），但没测过。
 - 手机端是网页，没有原生推送；离开时的提醒走飞书。
 - iOS Safari 不认 `halt`：手机上列表行和顶栏标题里的【】改用 span 加 -0.5em 边距收掉空的半边，量下来和桌面 `halt` 的结果一致；其他地方的标题在手机上不出现。iOS 没有 ⏺ 的文字字形，页面在写进终端前把它换成同形的 ●。

@@ -56,6 +56,8 @@ const THEME = {
 
 let sessions = [];
 let dividers = []; // [{id, group, text, before}]: before that row, or under the group's last (null)
+let names = new Map(); // a project's group → the name it shows in place of its folder's, renamed on its heading
+const groupLabel = (group) => names.get(group) || group;
 let coreUp = true;
 let autoResume = true;
 let current = null;
@@ -64,6 +66,7 @@ let editing = null;
 let edits = new Map(); // terminal id → the text `jo edit` waits on (Ctrl+G in Claude)
 const collapsed = new Set(store.get('collapsed', []));
 const rows = new Map();
+const heads = new Map(); // a project's group → its heading's name, as the list now shows it
 const painted = new WeakMap(); // row → what it shows, so a list push repaints only the rows it changed
 let structure = '';
 let badge = null; // the Dock's, as last sent to the Mac app
@@ -99,6 +102,7 @@ function connectState() {
     if (m.t === 'sessions') {
       sessions = m.list;
       dividers = m.dividers || [];
+      names = new Map((m.names || []).map((n) => [n.group, n.name]));
       settled?.();
       coreUp = m.core;
       onSessions();
@@ -180,7 +184,7 @@ function render() {
   // The list waits while a row is in the air, and after a drop until the server has the new order.
   if (dragging || settling) return;
   const gs = grouped();
-  const key = grouping + JSON.stringify([gs.map((g) => [g.name, collapsed.has(g.name), g.items.map((s) => s.id)]), dividers]);
+  const key = grouping + JSON.stringify([gs.map((g) => [g.name, collapsed.has(g.name), g.items.map((s) => s.id)]), dividers, [...names]]);
   if (key !== structure && !editing) {
     structure = key;
     rebuild(gs);
@@ -212,6 +216,7 @@ function rebuild(gs) {
   const list = $('#list');
   const frag = document.createDocumentFragment();
   rows.clear();
+  heads.clear();
   flow.clear();
   // Dividers belong to a project's order, which a day's group does not keep: above a row, or under the
   // group's last one.
@@ -224,8 +229,9 @@ function rebuild(gs) {
   for (const g of gs) {
     const box = el('div', 'group' + (collapsed.has(g.name) ? ' collapsed' : ''));
     const head = el('div', 'ghead');
-    const name = el('span', 'gname', g.name);
+    const name = el('span', 'gname', g.root ? groupLabel(g.name) : g.name);
     name.title = g.root;
+    if (g.root) heads.set(g.name, name);
     const add = el('button', 'gnew', '+');
     add.dataset.tip = tilde(g.root);
     add.onclick = (e) => {
@@ -241,6 +247,10 @@ function rebuild(gs) {
       store.set('collapsed', [...collapsed]);
       render();
     };
+    // A project's heading takes another name on a double click (its two clicks fold it and unfold it again).
+    if (g.root) head.ondblclick = () => renameGroup(g);
+    // A project's group moves as a whole by its heading, among the other projects.
+    if (grouping === 'project' && !phone()) draggable(box, g.name, PROJECTS, '', head);
     // One list has no heading.
     if (g.name) box.append(head);
     for (const s of g.items) {
@@ -291,9 +301,11 @@ function indicator(node, s) {
   node.onclick = cls === 'resume' ? (e) => (e.stopPropagation(), resume(s.id)) : null;
 }
 
-// Which AI runs, as its own mark (Claude's star, Codex's knot, agy's A); its name on hover.
-const AI_MARK = { claude: '/ai/claude.png', codex: '/ai/codex.png', agy: '/ai/agy.png' };
-const LABEL = { claude: 'Claude', codex: 'Codex', agy: 'agy' };
+// Which AI runs, as its own mark (Claude's star, Codex's knot, agy's A, TRAE's frame, Doubao's face); its name on hover.
+const AI_MARK = { claude: '/ai/claude.png', codex: '/ai/codex.png', agy: '/ai/agy.png', trae: '/ai/trae.png', traex: '/ai/trae.png', doubao: '/ai/doubao.png' };
+const LABEL = { claude: 'Claude', codex: 'Codex', agy: 'agy', trae: 'TRAE', traex: 'TRAE', doubao: '豆包' };
+// The command that starts an AI, where it is not the AI's own name.
+const RUN = { trae: 'traecli' };
 function aiMark(agent) {
   const i = el('img', 'ai');
   i.src = AI_MARK[agent];
@@ -309,10 +321,13 @@ function tag(slot, s) {
   slot.replaceChildren(...(AI_MARK[s.agent] ? [aiMark(s.agent)] : []));
 }
 
-// iOS Safari does not apply 'halt', so there 【】 give up the empty half of their width by a negative margin.
+// iOS Safari does not apply 'halt', so there 【】 give up the empty half of their width by a negative margin; a
+// row's title takes Otty's spacing the same way, the first and last of them marked (style.css).
 function setTitle(node, text) {
-  if (!ios) return void (node.textContent = text);
-  node.replaceChildren(...text.split(/([【】])/).filter(Boolean).map((p) => (p === '【' ? el('span', 'p-open', p) : p === '】' ? el('span', 'p-close', p) : p)));
+  if (!ios && !node.classList.contains('title')) return void (node.textContent = text);
+  const parts = text.split(/([【】])/).filter(Boolean);
+  const last = parts.length - 1;
+  node.replaceChildren(...parts.map((p, i) => (p === '【' ? el('span', i ? 'p-open' : 'p-open p-lead', p) : p === '】' ? el('span', i < last ? 'p-close' : 'p-close p-tail', p) : p)));
 }
 
 function paintRow(row, s) {
@@ -578,6 +593,42 @@ async function setPrefix(s) {
   if (prefix != null) api('/api/prefix', { id: s.id, prefix }).catch(toast);
 }
 
+// Otty's 重命名项目, in place on the heading as a row's title is: the name is kept in the core, so every screen
+// shows it; blank gives back the folder's. The heading is looked up afresh: the second click of the double one has
+// rebuilt the list, and WebKit hands the dblclick to the heading that click replaced.
+function renameGroup(g) {
+  const name = heads.get(g.name);
+  if (!name) return;
+  editing = 'group';
+  const input = el('input', 'rename');
+  input.value = groupLabel(g.name);
+  input.placeholder = '留空恢复为文件夹名';
+  name.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    editing = null;
+    input.replaceWith(name);
+    if (save && input.value.trim() !== groupLabel(g.name)) {
+      await api('/api/group/name', { id: g.name, name: input.value }).catch(toast);
+    }
+    structure = '';
+    render();
+    if (!phone()) view?.term.focus();
+  };
+  input.onkeydown = (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') finish(true);
+    if (e.key === 'Escape') finish(false);
+  };
+  input.onblur = () => finish(true);
+  // The heading folds on a click and renames on a double one; neither is the field's.
+  input.onclick = input.ondblclick = (e) => e.stopPropagation();
+}
+
 // 关闭其他标签页 / 关闭下方标签页, in the group the row shows in. Otty asks first when more than one goes or a
 // program still runs in one.
 async function closeMany(list, keep) {
@@ -626,24 +677,26 @@ async function fork(id) {
 }
 
 // Otty's drag: rows and dividers move within their group, a helper among its siblings (`peer`: the session that
-// started it). A few pixels on, the item as it looks follows the pointer at three quarters size, a line between
+// started it). A few pixels on, the item as it looks follows the pointer, at most 280pt wide, a line between
 // rows shows where it lands, and on release it lands there at once; the server keeps the order, so every screen
 // shows the same one. The pointer drives it, not the web view's drag and drop, which the Mac app hands to macOS.
+// A project's group moves the same way among the others, picked up by its heading (`handle`).
 let dragging = null;
 let settling = false; // after a drop, the list keeps its new order until the server's comes back
 let settled = null;
-const flow = new Map(); // group → its rows and dividers in list order, as {id, peer, node}
-function draggable(node, id, group, peer = '') {
+const PROJECTS = '\0'; // the flow the projects' groups move in, a name no group has
+const flow = new Map(); // group → its rows and dividers in list order, as {id, peer, node}; PROJECTS → the groups
+function draggable(node, id, group, peer = '', handle = node) {
   if (!flow.has(group)) flow.set(group, []);
   flow.get(group).push({ id, peer, node });
-  node.onmousedown = (e) => {
+  handle.onmousedown = (e) => {
     if (e.button !== 0 || e.target.closest('button, input')) return;
     // A row's icons would start the web view's own drag.
     e.preventDefault();
     const move = (ev) => {
       if (!dragging) {
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
-        dragging = lift(node, id, group, peer, e.clientX, e.clientY);
+        dragging = lift(handle, id, group, peer, e.clientX, e.clientY);
       }
       follow(ev.clientX, ev.clientY);
     };
@@ -662,11 +715,15 @@ function lift(node, id, group, peer, x0, y0) {
   const r = node.getBoundingClientRect();
   const ghost = node.cloneNode(true);
   ghost.classList.add('drag-ghost');
+  node.classList.add('dragged');
   Object.assign(ghost.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', transformOrigin: `${x0 - r.left}px ${y0 - r.top}px` });
   const line = el('div', 'drop-line');
   document.body.append(ghost, line);
   document.body.classList.add('list-drag');
-  return { id, group, peer, ghost, line, x0, y0, before: undefined, divider: node.classList.contains('divider') };
+  // Otty shrinks a wider item to 280pt and never enlarges one; its divider is as wide as the list, the line inset.
+  const divider = node.classList.contains('divider');
+  const k = Math.min(1, 280 / (divider ? $('#side').getBoundingClientRect().width : r.width));
+  return { id, group, peer, node, ghost, line, x0, y0, k, before: undefined, divider };
 }
 
 // The last entry of the item at `i` and the helpers under it.
@@ -679,7 +736,7 @@ function tail(all, i, peer) {
 // is below the pointer, else under the last. Off its group (its heading counts), it lands nowhere.
 function follow(x, y) {
   const d = dragging;
-  d.ghost.style.transform = `translate(${x - d.x0}px, ${y - d.y0}px) scale(0.75)`;
+  d.ghost.style.transform = `translate(${x - d.x0}px, ${y - d.y0}px) scale(${d.k})`;
   const list = $('#list');
   const lr = list.getBoundingClientRect();
   if (y < lr.top + 24) list.scrollTop -= 8;
@@ -700,6 +757,7 @@ function follow(x, y) {
 function drop() {
   const d = dragging;
   dragging = null;
+  d.node.classList.remove('dragged');
   d.ghost.remove();
   d.line.remove();
   document.body.classList.remove('list-drag');
@@ -722,7 +780,7 @@ function drop() {
   const nodes = block.map((x) => x.node);
   if (i > 0) all[i - 1].node.after(...nodes);
   else all[i + block.length].node.before(...nodes);
-  settle(api(d.divider ? '/api/divider/move' : '/api/order', { id: d.id, before: d.before }));
+  settle(api(d.group === PROJECTS ? '/api/group/move' : d.divider ? '/api/divider/move' : '/api/order', { id: d.id, before: d.before }));
 }
 
 async function settle(p) {
@@ -925,7 +983,7 @@ function openSwitch() {
     const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const all = order.map((id) => sessions.find((s) => s.id === id)).filter(Boolean);
     picks = all.filter((s) => {
-      const hay = [s.title, s.group, s.agentLabel, tilde(s.dir || '')].join(' ').toLowerCase();
+      const hay = [s.title, groupLabel(s.group), s.agentLabel, tilde(s.dir || '')].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     at = Math.min(at, Math.max(0, picks.length - 1));
@@ -935,7 +993,7 @@ function openSwitch() {
         const ind = el('span', 'ind');
         indicator(ind, s);
         ind.title = '';
-        r.append(el('span', 'title', s.title), ...(AI_MARK[s.agent] ? [aiMark(s.agent)] : []), el('span', 'gap'), el('span', 'sw-group', s.group), ind);
+        r.append(el('span', 'title', s.title), ...(AI_MARK[s.agent] ? [aiMark(s.agent)] : []), el('span', 'gap'), el('span', 'sw-group', groupLabel(s.group)), ind);
         r.onmousedown = (e) => (e.preventDefault(), done(s.id));
         return r;
       }),
@@ -1001,7 +1059,7 @@ function openHistory() {
       if (it.kind === 'other' && items[j - 1]?.kind !== 'other') rows.push(el('div', 'sw-head', '其他 Claude / Codex 对话'));
       const r = el('div', 'sw-row' + (j === at ? ' on' : ''));
       const name = it.title || (it.agent ? `${LABEL[it.agent]} 对话` : 'Shell');
-      r.append(el('span', 'title', name), ...(AI_MARK[it.agent] ? [aiMark(it.agent)] : []), el('span', 'gap'), el('span', 'sw-group', `${it.group} · ${ago(it.at)}`));
+      r.append(el('span', 'title', name), ...(AI_MARK[it.agent] ? [aiMark(it.agent)] : []), el('span', 'gap'), el('span', 'sw-group', `${groupLabel(it.group)} · ${ago(it.at)}`));
       r.title = tilde(it.cwd);
       r.onmousedown = (e) => (e.preventDefault(), done(it));
       rows.push(r);
@@ -1911,7 +1969,7 @@ $('#t-more').onclick = (e) => {
   const clear = () => api('/api/dividers/clear', {}).catch(toast);
   menu(at, [
     ['Shell', run(''), { key: '⌘T', icon: Object.assign(el('span', 'ai'), { innerHTML: TTY }) }],
-    ...['claude', 'codex', 'agy'].map((a) => [LABEL[a], run(a), { icon: Object.assign(aiMark(a), { alt: '', title: '' }) }]),
+    ...['claude', 'codex', 'agy', 'trae', 'doubao'].map((a) => [LABEL[a], run(RUN[a] || a), { icon: Object.assign(aiMark(a), { alt: '', title: '' }) }]),
     '-',
     ['其他目录或命令…', () => openNew(), { key: '⌘N' }],
     ['最近关闭的会话…', () => openHistory(), { key: '⌘Y' }],
@@ -2239,6 +2297,7 @@ async function start() {
     const st = await api('/api/state');
     sessions = st.sessions;
     dividers = st.dividers || [];
+    names = new Map((st.names || []).map((n) => [n.group, n.name]));
     coreUp = st.core;
     autoResume = st.autoResume;
     home = st.home || '';
