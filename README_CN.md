@@ -35,10 +35,10 @@ Jo 是我自用的 AI 终端，Mac App 和命令都叫 Jo（`jo`）。界面参�
 
 ## 快速上手
 
-需要 macOS。一条命令装好并打开（仓库现在是私有的，先用 `gh auth login` 登录有权限的 GitHub 账号）：
+需要 macOS。一条命令装好并打开：
 
 ```sh
-gh repo clone morafully/jo ~/Projects/jo && ~/Projects/jo/install.sh
+git clone https://github.com/morafully/jo.git ~/Projects/jo && ~/Projects/jo/install.sh
 ```
 
 也可以在仓库页面点 Code › Download ZIP，解压后在文件夹里运行 `sh install.sh`。

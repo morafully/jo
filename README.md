@@ -35,10 +35,10 @@ Using Otty directly had two problems: terminals live and die with the window, an
 
 ## Quick Start
 
-Requires macOS. One command installs and opens Jo (the repository is private for now, so first sign in to a GitHub account with access via `gh auth login`):
+Requires macOS. One command installs and opens Jo:
 
 ```sh
-gh repo clone morafully/jo ~/Projects/jo && ~/Projects/jo/install.sh
+git clone https://github.com/morafully/jo.git ~/Projects/jo && ~/Projects/jo/install.sh
 ```
 
 Or click Code › Download ZIP on the repository page, unzip it, and run `sh install.sh` in the folder.
