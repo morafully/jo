@@ -394,6 +394,7 @@ function editDivider(d, dv) {
   };
   input.onkeydown = (e) => {
     e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') finish(true);
     if (e.key === 'Escape') finish(false);
   };
@@ -621,6 +622,7 @@ function renameGroup(g) {
   };
   input.onkeydown = (e) => {
     e.stopPropagation();
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') finish(true);
     if (e.key === 'Escape') finish(false);
   };
@@ -1888,6 +1890,8 @@ function rename(id) {
   };
   input.onkeydown = (e) => {
     e.stopPropagation();
+    // The Enter that picks an IME's candidate isn't the field's; WebKit sends it after compositionend, as 229.
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Enter') finish(true);
     if (e.key === 'Escape') finish(false);
   };
