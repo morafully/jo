@@ -92,6 +92,34 @@ test('a hook record outranks 7501 while it is the latest news', () => {
   assert.equal(view(hooked({ state: 'working', bg: 1 }, { foreground: zshFg })).state, null);
 });
 
+test('清除徽章 puts the agent\'s own state away until news after it', () => {
+  // Stopped at 1000 with a background task still running, cleared at 2000: the state stays for the queue and
+  // keep-awake, the badge goes.
+  const cleared = (rec, over = {}) => hooked(rec, { ...over, labels: { [L.hook]: hookRec(rec), [L.cleared]: '2000' } });
+  const bg = view(cleared({ state: 'working', bg: 1 }));
+  assert.deepEqual([bg.state, bg.cleared], ['working', true]);
+  // The next hook, the program's own word or a change of state Jo saw brings it back.
+  assert.equal(view(cleared({ state: 'working', at: 3000 })).cleared, false);
+  assert.equal(view(cleared({ state: 'blocked', why: 'question' }, { status: { app: 'claude-code', state: 'blocked' }, status_ms: 2500 })).cleared, false);
+  assert.equal(view(cleared({ state: 'working', bg: 1 }), { stateAt: 2500 }).cleared, false);
+  // Never cleared, or no agent: nothing to put away.
+  assert.equal(view(hooked({ state: 'working', bg: 1 })).cleared, false);
+  assert.equal(view(term({ foreground: zshFg, labels: { [L.cleared]: '2000' } })).cleared, false);
+});
+
+test('a cleared spinner with no time of its own comes back when the state changes', () => {
+  const codexFg = { argv: ['node', '/u/.npm-global/bin/codex'], name: 'node', pid: 700, cwd: '/tmp/p' };
+  const hc = fakeHc();
+  const s = new Sessions({ hc, config: { autoResume: false, claudeDirs: [] } });
+  s.start();
+  hc.sub.emit('snapshot', [term({ foreground: codexFg, title: '⠋ thread', labels: { [L.cleared]: String(Date.now() - 1000) } })]);
+  assert.deepEqual([s.get('t1').state, s.get('t1').cleared], ['working', true]);
+  hc.sub.emit('event', { type: 'title', terminal: 't1', seq: 2, data: { title: 'thread' } });
+  hc.sub.emit('event', { type: 'title', terminal: 't1', seq: 3, data: { title: '⠙ thread' } });
+  assert.deepEqual([s.get('t1').state, s.get('t1').cleared], ['working', false]);
+  s.stop();
+});
+
 test('the row says whether a session id is known, never the id itself', () => {
   const v = view(hooked({ state: 'done' }));
   assert.equal(v.hasSession, true);

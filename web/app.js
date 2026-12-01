@@ -192,7 +192,7 @@ function render() {
   for (const s of sessions) if (rows.has(s.id)) paintRow(rows.get(s.id), s);
   order = gs.flatMap((g) => g.items.map((s) => s.id));
 
-  const needs = sessions.filter((s) => s.state === 'blocked' || s.unread);
+  const needs = sessions.filter((s) => (s.state === 'blocked' && !s.cleared) || s.unread);
   $('#needs').textContent = !coreUp ? '' : needs.length ? `${needs.length} 个待处理` : '';
   $('#needs').classList.toggle('core', !coreUp);
   if (!coreUp) $('#needs').textContent = '终端服务未连接';
@@ -284,12 +284,14 @@ function rebuild(gs) {
 
 function indicator(node, s) {
   let cls = '';
+  // 清除徽章 put the agent's own state away until its next news.
+  const state = s.cleared ? null : s.state;
   if (s.recovering) cls = 'recovering';
   else if (s.resumable) cls = autoResume ? 'recovering' : 'resume';
   // Marked by hand (标记标签页): it stays until cleared, under only a question waiting for you.
-  else if (s.mark && s.state !== 'blocked') cls = s.mark === 'failed' ? 'error' : 'working';
-  else if (s.state === 'working') cls = 'working';
-  else if (s.state === 'blocked') cls = 'blocked';
+  else if (s.mark && state !== 'blocked') cls = s.mark === 'failed' ? 'error' : 'working';
+  else if (state === 'working') cls = 'working';
+  else if (state === 'blocked') cls = 'blocked';
   // Done or failed while you were away, or marked unread by hand.
   else if (s.unread) cls = s.state === 'error' ? 'error' : 'done';
   const want = 'ind' + (cls ? ' ' + cls : '') + (cls === 'working' && s.bg ? ' bg' : '');
@@ -1901,7 +1903,7 @@ function rename(id) {
 
 function jump() {
   const list = order.map((id) => sessions.find((s) => s.id === id)).filter(Boolean);
-  const pick = list.find((s) => s.state === 'blocked' && s.id !== current) || list.find((s) => s.unread && s.id !== current);
+  const pick = list.find((s) => s.state === 'blocked' && !s.cleared && s.id !== current) || list.find((s) => s.unread && s.id !== current);
   if (pick) select(pick.id);
 }
 

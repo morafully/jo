@@ -40,6 +40,7 @@ export const L = {
   unread: 'jo.unread', // "1": marked unread by hand, until someone looks
   prefix: 'jo.prefix', // Otty's tab prefix, shown as "<prefix>: <title>"
   mark: 'jo.mark', // a mark set by hand, "processing" or "failed", until cleared
+  cleared: 'jo.cleared', // ms when 清除徽章 put the agent's own state away, until news after it
 };
 
 const MARKS = new Set(['processing', 'failed']);
@@ -138,6 +139,10 @@ export function view(term, side = {}) {
   const prefix = labels[L.prefix] || '';
   const attentionAt = side.attentionAt || 0;
   const seen = Math.max(Number(labels[L.seen]) || 0, side.seenAt || 0);
+  // 清除徽章 puts the agent's own state away until news after it: a hook, the program's word, or a change of
+  // state Jo saw (track keeps stateAt).
+  const clearedAt = number(labels[L.cleared]);
+  const newsAt = Math.max(hooked ? hook.at : 0, term.status?.state === state ? term.status_ms || 0 : 0, side.stateAt || 0);
   const resume = decodeResume(labels[L.resume]);
   // Lines waiting for the agent's turn to end (server/queue.js): a JSON array of strings in `jo.queue`.
   let queue = [];
@@ -179,6 +184,7 @@ export function view(term, side = {}) {
     hasSession: Boolean(live && sessionIdOf(term, agent, hook)),
     unread: Boolean(state && ATTENTION.has(state) && attentionAt > seen) || labels[L.unread] === '1',
     mark: MARKS.has(labels[L.mark]) ? labels[L.mark] : null,
+    cleared: Boolean(state) && clearedAt !== null && newsAt <= clearedAt,
     order: number(labels[L.order]),
     attentionAt,
     live,
@@ -338,7 +344,7 @@ export class Sessions extends EventEmitter {
     this.config = config;
     this.log = log;
     this.terms = new Map();
-    this.side = new Map(); // id → {local, attentionAt, seenAt, claudeName, lastState}
+    this.side = new Map(); // id → {local, attentionAt, seenAt, stateAt, claudeName, lastState}
     this.viewers = new Map(); // client → {id, active, at}
     this.labelTimers = new Map();
     this.dividers = []; // the `jo.dividers` document
@@ -686,6 +692,7 @@ export class Sessions extends EventEmitter {
 
     // Only a real change counts as news; a snapshot after Jo restarts keeps the core's own times.
     const v = view(t, s);
+    if (ev && v.state !== prevState) s.stateAt = Date.now();
     if (ev && v.state && ATTENTION.has(v.state) && v.state !== prevState) {
       s.attentionAt = Date.now();
       if (this.watched(id)) {

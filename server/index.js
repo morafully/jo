@@ -333,10 +333,11 @@ async function route(req, res, ctx) {
     await hc.call('terminal.label', { terminal: id, labels: { [L.unread]: '1' } });
     return json(res, 200, { ok: true });
   }
-  // Otty's 标记标签页: processing or failed stays until cleared; clearing ends an unread mark too, as a look does.
+  // Otty's 标记标签页: processing or failed stays until cleared; clearing ends an unread mark too, as a look does,
+  // and puts the agent's own state away until its next news.
   if (p === '/api/mark') {
     const mark = ['processing', 'failed'].includes(body.mark) ? body.mark : '';
-    await hc.call('terminal.label', { terminal: id, labels: { [L.mark]: mark } });
+    await hc.call('terminal.label', { terminal: id, labels: { [L.mark]: mark, ...(mark ? {} : { [L.cleared]: String(Date.now()) }) } });
     if (!mark) sessions.markSeen(id);
     return json(res, 200, { ok: true });
   }
