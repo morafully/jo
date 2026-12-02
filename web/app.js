@@ -1405,6 +1405,7 @@ function openView(id) {
     else v.sizeTimer = setTimeout(() => tellSize(v), 50);
   });
   term.attachCustomKeyEventHandler((ev) => keyFilter(ev, v));
+  imeShifted(term);
   v.ro = new ResizeObserver(() => {
     cancelAnimationFrame(v.raf);
     v.raf = requestAnimationFrame(() => {
@@ -1540,6 +1541,24 @@ function keyFilter(ev, v) {
     return false;
   }
   return true;
+}
+
+// In WebKit (Jo.app, Safari) a Chinese IME commits a shifted ？ or + before that key's own keydown. xterm 6.0 counts
+// the Shift keydown as that key's and drops the text, so the first press types nothing. Upstream no longer lets
+// Shift, Ctrl or Alt count (xtermjs/xterm.js#6200, after 6.0); until a release has it, what only that rule lets
+// through is sent here. `seen` is 6.0's rule, `typed` the fixed one.
+function imeShifted(term) {
+  let seen = false;
+  let typed = false;
+  const ta = term.textarea;
+  ta.addEventListener('keydown', (e) => {
+    seen = true;
+    if (![16, 17, 18].includes(e.keyCode)) typed = true;
+  });
+  ta.addEventListener('keyup', () => (seen = typed = false));
+  ta.addEventListener('input', (e) => {
+    if (e.data && e.inputType === 'insertText' && e.composed && seen && !typed) term.input(e.data);
+  });
 }
 
 /* ── links: ⌘-click an address or a file ─────────── */
