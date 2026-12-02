@@ -1553,21 +1553,24 @@ function keyFilter(ev, v) {
   return true;
 }
 
-// In WebKit (Jo.app, Safari) a Chinese IME commits a shifted ？ or + before that key's own keydown. xterm 6.0 counts
-// the Shift keydown as that key's and drops the text, so the first press types nothing. Upstream no longer lets
-// Shift, Ctrl or Alt count (xtermjs/xterm.js#6200, after 6.0); until a release has it, what only that rule lets
-// through is sent here. `seen` is 6.0's rule, `typed` the fixed one.
+// In WebKit (Jo.app, Safari) a Chinese IME commits a shifted ？, A or ( before that key's own keydown. xterm 6.0 drops
+// text that comes while it thinks a key is down, and any keydown since the last keyup counts: Shift, the key before
+// still held when typing fast, one whose keyup went to another window or field. The first press types nothing.
+// Upstream stops counting Shift, Ctrl and Alt (xtermjs/xterm.js#6200, after 6.0), not the others. The text is xterm's
+// to send only while it reads its textarea for it, in the turn of a keydown the IME took (229) or of a composition's
+// end; what else it drops is sent here. Its own flags tell: it stops the keydowns it handles before they reach us.
 function imeShifted(term) {
-  let seen = false;
-  let typed = false;
+  let reading = false;
+  const read = () => {
+    reading = true;
+    setTimeout(() => (reading = false));
+  };
   const ta = term.textarea;
-  ta.addEventListener('keydown', (e) => {
-    seen = true;
-    if (![16, 17, 18].includes(e.keyCode)) typed = true;
-  });
-  ta.addEventListener('keyup', () => (seen = typed = false));
+  ta.addEventListener('keydown', (e) => e.keyCode === 229 && read());
+  ta.addEventListener('compositionend', read);
   ta.addEventListener('input', (e) => {
-    if (e.data && e.inputType === 'insertText' && e.composed && seen && !typed) term.input(e.data);
+    const core = term._core;
+    if (e.data && e.inputType === 'insertText' && e.composed && core._keyDownSeen && !core._keyPressHandled && !reading) term.input(e.data);
   });
 }
 
