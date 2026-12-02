@@ -3,34 +3,37 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const app = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+const src = app.match(/function claimSize\(e\) \{[\s\S]*?\n\}/)[0];
 
-// The phone took the size while the Mac window kept its focus: no focus event comes back, the pointer moving does.
-test('the pointer moving in the desktop window takes the terminal size back, once a second', () => {
-  const src = app.match(/function claimSize\(e\) \{[\s\S]*?\n\}/)[0];
+// The other screen took the size while this one kept its focus: no focus event comes back, the pointer does.
+test('the pointer moving, a click or a tap, or a scroll takes the terminal size back, once a second', () => {
   const sent = [];
-  const deps = { view: { id: 's' }, phone: () => false, active: () => true, tellSize: (v) => sent.push(v), claimedAt: 0, Date: { now: () => clock } };
   let clock = 10_000;
+  const deps = { view: { id: 's' }, active: () => true, tellSize: (v) => sent.push(v), claimedAt: 0, Date: { now: () => clock } };
   const claimSize = new Function(...Object.keys(deps), `${src}\nreturn claimSize;`)(...Object.values(deps));
 
-  claimSize({ buttons: 0 });
+  claimSize({ type: 'pointermove', buttons: 0 });
   assert.equal(sent.length, 1);
   clock += 500;
-  claimSize({ buttons: 0 });
+  claimSize({ type: 'pointermove', buttons: 0 });
   assert.equal(sent.length, 1, 'at most once a second');
   clock += 600;
-  claimSize({ buttons: 1 });
+  claimSize({ type: 'pointermove', buttons: 1 });
   assert.equal(sent.length, 1, 'not while dragging');
-  claimSize({ buttons: 0 });
-  assert.equal(sent.length, 2);
-  assert.equal(sent[1], deps.view);
+  // A finger on a phone's screen is down as it starts.
+  claimSize({ type: 'pointerdown', buttons: 1 });
+  assert.equal(sent.length, 2, 'a tap');
+  clock += 1100;
+  claimSize({ type: 'wheel', buttons: 0 });
+  assert.equal(sent.length, 3, 'a scroll with the pointer still');
+  assert.equal(sent[2], deps.view);
 });
 
-test('the pointer claims nothing on a phone, in a window not in front, or with no terminal shown', () => {
-  const src = app.match(/function claimSize\(e\) \{[\s\S]*?\n\}/)[0];
-  for (const own of [{ phone: () => true }, { active: () => false }, { view: null }]) {
+test('the pointer claims nothing in a window or page not in front, or with no terminal shown', () => {
+  for (const own of [{ active: () => false }, { view: null }]) {
     const sent = [];
-    const deps = { view: { id: 's' }, phone: () => false, active: () => true, tellSize: (v) => sent.push(v), claimedAt: 0, ...own };
-    new Function(...Object.keys(deps), `${src}\nreturn claimSize;`)(...Object.values(deps))({ buttons: 0 });
+    const deps = { view: { id: 's' }, active: () => true, tellSize: (v) => sent.push(v), claimedAt: 0, ...own };
+    new Function(...Object.keys(deps), `${src}\nreturn claimSize;`)(...Object.values(deps))({ type: 'pointerdown', buttons: 1 });
     assert.equal(sent.length, 0, Object.keys(own)[0]);
   }
 });

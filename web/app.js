@@ -2322,17 +2322,17 @@ addEventListener('focus', () => {
 });
 addEventListener('blur', reportView);
 document.addEventListener('visibilitychange', reportView);
-// herdr-core sizes a terminal to whichever viewer last sent it anything. Back from the phone to a window that kept its
-// focus, no focus event comes and the program stays at the phone's width: the pointer moving here takes the size back.
-// Sending the size it already has redraws nothing.
+// herdr-core sizes a terminal to whichever viewer last sent it anything. Back to a Mac window that kept its focus, or
+// to a phone page left open, no focus event comes and the program stays at the other's width: the pointer moving, a
+// click or a tap, or a scroll that moves no pointer takes the size back. Sending the size it already has redraws nothing.
 let claimedAt = 0;
 function claimSize(e) {
   // A drag (the sidebar, a selection) is still settling the grid; its size goes out when it settles.
-  if (phone() || e.buttons || !view || !active() || Date.now() - claimedAt < 1000) return;
+  if ((e.type === 'pointermove' && e.buttons) || !view || !active() || Date.now() - claimedAt < 1000) return;
   claimedAt = Date.now();
   tellSize(view);
 }
-addEventListener('pointermove', claimSize, { passive: true });
+for (const type of ['pointermove', 'pointerdown', 'wheel']) addEventListener(type, claimSize, { capture: true, passive: true });
 
 /* ── start ───────────────────────────────────────── */
 async function start() {
