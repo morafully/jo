@@ -255,8 +255,9 @@ function rebuild(gs) {
     add.dataset.tip = tilde(g.root);
     add.onclick = (e) => {
       e.stopPropagation();
-      // A tap on a phone asks first; a stray one should not leave a shell behind.
-      phone() ? openNew(g.root) : create({ cwd: g.root });
+      // First in its group, not under the current session. A tap on a phone asks first; a stray one should not
+      // leave a shell behind.
+      phone() ? openNew(g.root, null) : create({ cwd: g.root, after: null });
     };
     // A day's group has no folder to open a shell in.
     if (g.root) head.append(name, add);
@@ -1857,8 +1858,9 @@ function toast(err) {
 }
 
 /* ── actions ─────────────────────────────────────── */
-// A new session goes right under the current one when they share a group, as Otty's after-current does.
-async function create({ cwd, cmd = '', after = current } = {}) {
+// A new session goes right under the current one when they share a group, as Otty's after-current does; a phone's
+// list has none shown, so under the one opened last. `after: null` puts it first in its group.
+async function create({ cwd, cmd = '', after = current || (phone() && store.get('current', null)) } = {}) {
   const t = view?.term;
   try {
     const r = await api('/api/new', { cwd, cmd, after, cols: t?.cols, rows: t?.rows });
@@ -2030,7 +2032,10 @@ function setFont(n) {
 }
 
 /* ── new-session dialog ──────────────────────────── */
-async function openNew(dir) {
+// Where the dialog's session goes, as create's `after`: unset for under the current one.
+let newAfter;
+async function openNew(dir, after) {
+  newAfter = after;
   const dlg = $('#new-dlg');
   $('#new-cwd').value = tilde(dir || currentDir());
   $('#new-cmd').value = '';
@@ -2073,7 +2078,7 @@ $('#new-chips').onclick = (e) => {
   // A phone's tile starts it at once, in the folder above.
   if (phone()) {
     $('#new-dlg').hidden = true;
-    return create({ cwd: $('#new-cwd').value.trim(), cmd: b.dataset.cmd });
+    return create({ cwd: $('#new-cwd').value.trim(), cmd: b.dataset.cmd, after: newAfter });
   }
   $('#new-cmd').value = b.dataset.cmd;
   for (const x of $('#new-chips').children) x.classList.toggle('on', x === b);
@@ -2085,7 +2090,7 @@ $('#new-cmd').oninput = () => {
 $('#new-form').onsubmit = (e) => {
   e.preventDefault();
   $('#new-dlg').hidden = true;
-  create({ cwd: $('#new-cwd').value.trim(), cmd: $('#new-cmd').value.trim() });
+  create({ cwd: $('#new-cwd').value.trim(), cmd: $('#new-cmd').value.trim(), after: newAfter });
 };
 $('#new-cancel').onclick = () => ($('#new-dlg').hidden = true);
 $('#new-history').onclick = () => (($('#new-dlg').hidden = true), openHistory());
