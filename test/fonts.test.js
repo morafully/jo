@@ -16,6 +16,25 @@ test('every JetBrains Mono face in style.css is loaded before the terminal draws
   }
 });
 
+// From the second atlas merge on, addon-webgl 0.19 keeps an old page on the GPU and draws scraps of other glyphs;
+// app.js makes every merge send all pages again. That reaches into the addon: its build must still keep a page's
+// texture as {version} under _renderer._glyphRenderer.value and send the page only when that version differs.
+test('a glyph atlas merge sends every page to the GPU again and redraws the screen', () => {
+  const app = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
+  const addon = fs.readFileSync(new URL('../node_modules/@xterm/addon-webgl/lib/addon-webgl.mjs', import.meta.url), 'utf8');
+  assert.match(addon, /this\._renderer=this\._register\(new /);
+  assert.match(addon, /this\._glyphRenderer\.value\?\.setAtlas\(/);
+  assert.match(addon, /this\._atlas\.pages\[(\w)\]\.version!==this\._atlasTextures\[\1\]\.version&&this\._bindAtlasPageTexture\(/);
+  assert.match(app, /gl\.onRemoveTextureAtlasCanvas\(\(\) => atlasMerged\(term, gl\)\)/);
+  const src = app.match(/function atlasMerged\(term, gl\) \{[\s\S]*?\n\}/)[0];
+  const atlasMerged = new Function(`${src}\nreturn atlasMerged;`)();
+  const textures = [{ version: 1 }, { version: 433 }];
+  let rows;
+  atlasMerged({ rows: 24, refresh: (a, b) => (rows = [a, b]) }, { _renderer: { _glyphRenderer: { value: { _atlasTextures: textures } } } });
+  assert.deepEqual(textures, [{ version: -1 }, { version: -1 }]);
+  assert.deepEqual(rows, [0, 23]);
+});
+
 // A row's title sets 【】 as Otty does, by margins (style.css): the one that starts the title loses more than those
 // within it, and the one that ends it keeps the agent's mark where it was. CSS cannot tell them apart past text.
 test("a row's title marks the 【 that starts it and the 】 that ends it, not those within", () => {

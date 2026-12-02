@@ -1384,6 +1384,7 @@ function openView(id) {
       if (v.closed) return;
       const gl = new WebglAddon();
       gl.onContextLoss(() => gl.dispose());
+      gl.onRemoveTextureAtlasCanvas(() => atlasMerged(term, gl));
       term.loadAddon(gl);
     })
     .catch(() => {});
@@ -1418,6 +1419,15 @@ function openView(id) {
   v.ro.observe(host);
   // The last viewer sets the terminal's size: attach only once the grid has its real size.
   if (host.offsetWidth) attach(v);
+}
+
+// A full glyph atlas merges four pages into a new one. addon-webgl 0.19 gives it the index and the version of the
+// page merged before it, and the GPU, which sends a page again only on a new version, keeps that old one: from the
+// second merge on, cells draw scraps of other glyphs (upstream numbers versions globally, after 0.19). Every terminal
+// sharing the atlas hears of a merge, sends all its pages again and redraws what the frame laid out before it.
+function atlasMerged(term, gl) {
+  for (const t of gl._renderer?._glyphRenderer?.value?._atlasTextures || []) t.version = -1;
+  term.refresh(0, term.rows - 1);
 }
 
 function attach(v) {
