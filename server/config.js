@@ -104,12 +104,14 @@ export function startCore(hcBin) {
 }
 
 // Addresses a phone can reach: Wi-Fi/Ethernet first, Tailscale marked; VM bridges and VPN tunnels left out.
-export function lanAddresses() {
+export function lanAddresses(ifaces = os.networkInterfaces()) {
   const out = [];
-  for (const [name, addrs] of Object.entries(os.networkInterfaces())) {
+  for (const [name, addrs] of Object.entries(ifaces)) {
     for (const a of addrs || []) {
       if (a.family !== 'IPv4' || a.internal) continue;
-      const tailscale = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address);
+      // Tailscale's address is on its own tunnel (utun); a Wi-Fi or Ethernet port (en*) on a network that numbers
+      // its hosts from the same 100.64/10 block, as some company networks do, is not it.
+      const tailscale = !name.startsWith('en') && /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(a.address);
       if (!tailscale && /^(bridge|vmnet|vboxnet|docker|utun|llw|awdl|anpi|ap)\d*/.test(name)) continue;
       out.push({ name, address: a.address, tailscale });
     }

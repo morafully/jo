@@ -483,3 +483,37 @@ test('the last prompt is read from the transcript into memory, and read again a 
   assert.equal(other.transcriptOf(other.terms.get('t1'), 'claude', JSON.parse(hookRec({ transcript: '/etc/passwd.jsonl' }))), null);
   s.stop();
 });
+
+// A phone's 待处理 answers a dialog from the list: the server reads the screen when asked, and again before it presses
+// anything, so an answer never lands on a dialog that moved on.
+test('an answer from the list goes only to the dialog it was picked on, a key at a time', async () => {
+  const dialog = (q) => ['', ` ${q}`, ' ❯ 1. 全量重跑', '   2. 只补昨天', '   3. 先不跑', '', ' Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
+  let screens = [];
+  const hc = fakeHc();
+  hc.call = async (method, params) => {
+    hc.calls.push([method, params]);
+    return method === 'terminal.read' ? { text: screens.shift() } : {};
+  };
+  const s = new Sessions({ hc, config: { autoResume: false, claudeDirs: [] } });
+  s.start();
+  hc.sub.emit('snapshot', [term({ foreground: claudeFg, status: { app: 'claude-code', state: 'blocked' }, cols: 60 })]);
+  screens = [dialog('今晚怎么跑？'), dialog('今晚怎么跑？')];
+  const a = await s.ask('t1');
+  assert.deepEqual([a.question, a.options.map((o) => o.label), a.selected], ['今晚怎么跑？', ['全量重跑', '只补昨天', '先不跑'], 0]);
+  assert.deepEqual(await s.answer('t1', 2, a.key), { ok: true });
+  assert.deepEqual(hc.calls.filter(([m]) => m === 'terminal.keys').map(([, p]) => p.keys[0]), ['down', 'down', 'enter']);
+
+  // Another question by the time the finger lands: nothing is pressed.
+  hc.calls.length = 0;
+  screens = [dialog('明晚呢？')];
+  assert.ok((await s.answer('t1', 1, a.key)).error);
+  assert.equal(hc.calls.some(([m]) => m === 'terminal.keys'), false);
+
+  // Not waiting on anything: no dialog to read, none to answer.
+  hc.sub.emit('event', { type: 'status', terminal: 't1', seq: 9, data: { app: 'claude-code', state: 'working' } });
+  hc.calls.length = 0;
+  assert.equal(await s.ask('t1'), null);
+  assert.ok((await s.answer('t1', 0, a.key)).error);
+  assert.equal(hc.calls.length, 0);
+  s.stop();
+});

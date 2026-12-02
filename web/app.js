@@ -4,6 +4,7 @@ import { FitAddon } from '/vendor/addon-fit.mjs';
 import { Unicode11Addon } from '/vendor/addon-unicode11.mjs';
 import { SearchAddon } from '/vendor/addon-search.mjs';
 import { TAIL, urlsAt, pathsAt, spacedPathsAt, longestFirst, resolvePath, droppedImages } from '/links.js';
+import { askOf, askKey, answerKeys } from '/ask.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -66,6 +67,7 @@ let editing = null;
 let edits = new Map(); // terminal id → the text `jo edit` waits on (Ctrl+G in Claude)
 const collapsed = new Set(store.get('collapsed', []));
 const rows = new Map();
+const pinned = new Map(); // a phone's 待处理 on top of the list: the same sessions' rows again
 const heads = new Map(); // a project's group → its heading's name, as the list now shows it
 const painted = new WeakMap(); // row → what it shows, so a list push repaints only the rows it changed
 let structure = '';
@@ -95,6 +97,7 @@ function connectState() {
   sws = new WebSocket(`${wsBase}/ws?k=${encodeURIComponent(token)}`);
   sws.onopen = () => {
     swsDelay = 500;
+    linkUp(true);
     reportView();
   };
   sws.onmessage = (e) => {
@@ -115,6 +118,7 @@ function connectState() {
     }
   };
   sws.onclose = () => {
+    linkUp(false);
     setTimeout(connectState, swsDelay);
     swsDelay = Math.min(swsDelay * 2, 8000);
   };
@@ -141,7 +145,9 @@ function onSessions() {
   } else if (!current || (!ids.has(current) && !waiting)) {
     const prev = store.get('current', null);
     const next = !current && prev && ids.has(prev) ? prev : neighbor(current);
-    if (next && !phone()) select(next, { focus: document.hasFocus() && !editing });
+    // A phone shows one session's page: when the session goes, closed on the Mac or ended, the list comes back.
+    if (current && phone() && document.body.classList.contains('show-term')) leavePage();
+    else if (next && !phone()) select(next, { focus: document.hasFocus() && !editing });
     else if (!next) {
       current = null;
       closeView();
@@ -184,15 +190,18 @@ function render() {
   // The list waits while a row is in the air, and after a drop until the server has the new order.
   if (dragging || settling) return;
   const gs = grouped();
-  const key = grouping + JSON.stringify([gs.map((g) => [g.name, collapsed.has(g.name), g.items.map((s) => s.id)]), dividers, [...names]]);
+  // A phone shows what waits for you on top of the list, so who waits is part of its shape there.
+  const top = phone() ? pendingList().map((s) => s.id) : null;
+  const key = grouping + JSON.stringify([gs.map((g) => [g.name, collapsed.has(g.name), g.items.map((s) => s.id)]), dividers, [...names], top]);
   if (key !== structure && !editing) {
     structure = key;
     rebuild(gs);
   }
   for (const s of sessions) if (rows.has(s.id)) paintRow(rows.get(s.id), s);
+  for (const s of sessions) if (pinned.has(s.id)) paintRow(pinned.get(s.id), s);
   order = gs.flatMap((g) => g.items.map((s) => s.id));
 
-  const needs = sessions.filter((s) => (s.state === 'blocked' && !s.cleared) || s.unread);
+  const needs = pendingList();
   $('#needs').textContent = !coreUp ? '' : needs.length ? `${needs.length} 个待处理` : '';
   $('#needs').classList.toggle('core', !coreUp);
   if (!coreUp) $('#needs').textContent = '终端服务未连接';
@@ -210,12 +219,21 @@ function render() {
   paintBar();
   paintQueue();
   banner();
+  if (phone()) paintPhone();
+}
+
+// What waits for you: a question or approval not put away, or news you have not seen. The count at the bottom, the
+// bell, the Dock and a phone's 待处理 all count by this one rule; the newest first.
+const isPending = (s) => (s.state === 'blocked' && !s.cleared) || s.unread;
+function pendingList() {
+  return sessions.filter(isPending).sort((a, b) => (b.attentionAt || 0) - (a.attentionAt || 0));
 }
 
 function rebuild(gs) {
   const list = $('#list');
   const frag = document.createDocumentFragment();
   rows.clear();
+  pinned.clear();
   heads.clear();
   flow.clear();
   // Dividers belong to a project's order, which a day's group does not keep: above a row, or under the
@@ -226,6 +244,7 @@ function rebuild(gs) {
   const byId = new Map(sessions.map((s) => [s.id, s]));
   // A phone shows the list alone; the terminal column's empty note is not on screen.
   if (!gs.length && phone()) frag.append(el('div', 'list-empty', '还没有会话，点左下角 ＋ 新建'));
+  if (phone()) frag.append(...pendingBox());
   for (const g of gs) {
     const box = el('div', 'group' + (collapsed.has(g.name) ? ' collapsed' : ''));
     const head = el('div', 'ghead');
@@ -255,31 +274,44 @@ function rebuild(gs) {
     if (g.name) box.append(head);
     for (const s of g.items) {
       for (const d of at.get(s.id) || []) box.append(divider(d));
-      const row = el('div', 'row');
-      row.dataset.id = s.id;
-      row.append(el('span', 'child'), el('span', 'title'), el('span', 'tagslot'), el('span', 'gap'), el('span', 'meta'), el('span', 'ind'));
-      row.onclick = () => select(s.id);
-      row.ondblclick = () => rename(s.id);
-      if (!phone()) {
-        row.oncontextmenu = (e) => rowMenu(e, s.id);
-        row.onmouseenter = () => hoverCard(row, s.id);
-        row.onmouseleave = () => hoverCard(null);
-        const x = el('button', 'rx');
-        x.dataset.tip = '关闭';
-        x.dataset.keys = '⌘ W';
-        x.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
-        x.onclick = (e) => (e.stopPropagation(), closeCurrent(s.id));
-        row.append(x);
-        // A helper moves among its siblings, under the session that started it.
-        if (grouping !== 'date') draggable(row, s.id, s.group, s.parent && byId.get(s.parent)?.group === s.group ? s.parent : '');
-      }
+      const row = rowEl(s);
+      // A helper moves among its siblings, under the session that started it.
+      if (!phone() && grouping !== 'date') draggable(row, s.id, s.group, s.parent && byId.get(s.parent)?.group === s.group ? s.parent : '');
       rows.set(s.id, row);
       box.append(row);
       if (last.get(s.group) === s.id) for (const d of at.get('\0' + s.group) || []) box.append(divider(d));
     }
     frag.append(box);
   }
+  // WebKit puts a list whose rows are all replaced back at its top: a fold, or a session coming to wait for you,
+  // would throw the phone's list up there.
+  const y = list.scrollTop;
   list.replaceChildren(frag);
+  list.scrollTop = y;
+}
+
+function rowEl(s) {
+  const row = el('div', 'row');
+  row.dataset.id = s.id;
+  row.append(el('span', 'child'), el('span', 'title'), el('span', 'tagslot'), el('span', 'gap'), el('span', 'meta'), el('span', 'ind'));
+  row.onclick = () => select(s.id);
+  if (phone()) {
+    // What it is doing, under the title; a long press opens its menu.
+    row.append(el('span', 'sub'));
+    longPress(row, () => phoneMenu(s.id));
+    return row;
+  }
+  row.ondblclick = () => rename(s.id);
+  row.oncontextmenu = (e) => rowMenu(e, s.id);
+  row.onmouseenter = () => hoverCard(row, s.id);
+  row.onmouseleave = () => hoverCard(null);
+  const x = el('button', 'rx');
+  x.dataset.tip = '关闭';
+  x.dataset.keys = '⌘ W';
+  x.innerHTML = '<svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+  x.onclick = (e) => (e.stopPropagation(), closeCurrent(s.id));
+  row.append(x);
+  return row;
 }
 
 function indicator(node, s) {
@@ -333,7 +365,7 @@ function setTitle(node, text) {
 }
 
 function paintRow(row, s) {
-  const key = JSON.stringify(s) + (s.id === current) + (editing === s.id) + autoResume + phone();
+  const key = JSON.stringify(s) + (s.id === current) + (editing === s.id) + autoResume + phone() + (phone() ? JSON.stringify([inboxLines.get(s.id), listAsks.get(s.id)?.key, listAsks.get(s.id)?.selected]) + ago(s.attentionAt) : '');
   if (painted.get(row) === key) return;
   painted.set(row, key);
   row.classList.toggle('active', s.id === current);
@@ -344,8 +376,24 @@ function paintRow(row, s) {
   // As in Otty the row names no tool or to-do count, only the mark at its end; Jo adds the prompts
   // waiting their turn.
   const m = row.querySelector('.meta');
-  const text = s.queue?.length ? `+${s.queue.length}` : '';
+  // On a phone's 待处理, how long it has waited, where no prompts wait their turn.
+  const text = s.queue?.length ? `+${s.queue.length}` : row.closest('.pend') && s.attentionAt ? ago(s.attentionAt) : '';
   if (m.textContent !== text) m.textContent = text;
+  const sub = row.querySelector('.sub');
+  if (sub) {
+    let [cls, line] = subOf(s);
+    // What its dialog asks, when it is read; 待处理 gathers rows from every project, so there each says whose it is.
+    const pend = row.closest('.pend');
+    const asked = s.state === 'blocked' && listAsks.get(s.id);
+    // A command reads as what to approve; a file's numbered lines say less than its question (create plan.md?).
+    const what = asked && asked.context[0];
+    if (asked) line = what && !/^\d+\s/.test(what) ? '批准 ' + what : asked.question || line;
+    const words = pend ? [groupLabel(s.group), line].filter(Boolean).join(' · ') : line;
+    sub.className = 'sub' + (cls ? ' ' + cls : '');
+    if (sub.textContent !== words) sub.textContent = words;
+  }
+  const opts = row.querySelector('.opts');
+  if (opts) paintOpts(opts, s);
   const ind = row.querySelector('.ind');
   indicator(ind, s);
   // The hover card says it; a native tooltip on top would say it twice.
@@ -359,6 +407,16 @@ function paintBar() {
   const ind = $('#bar-ind');
   ind.className = 'ind';
   if (s) indicator(ind, s);
+  if (!phone()) return;
+  const sub = $('#bar-sub');
+  const mark = el('span', 'ind');
+  if (s) indicator(mark, s);
+  const [cls, line] = s ? barLine(s) : ['', ''];
+  sub.className = 'ph' + (cls ? ' ' + cls : '');
+  sub.replaceChildren(mark, el('span', null, line));
+  const others = pendingList().filter((x) => x.id !== current).length;
+  $('#btn-next').textContent = others ? `下一个 ${others}` : '';
+  paintToBottom();
 }
 
 /* ── list: dividers, menus, order, hover ─────────── */
@@ -412,6 +470,7 @@ function menu(e, items) {
   e.stopPropagation();
   closeMenu();
   hoverCard(null);
+  if (phone()) return void actionSheet(items);
   // The Mac app draws the menu as the system does, as Otty's are.
   if (nativeMenu && !items.some((it) => it[2]?.icon)) {
     const fns = [];
@@ -883,6 +942,8 @@ function sideTip(target) {
 // The title bar holds the list's buttons while the list is hidden.
 for (const where of [$('#side'), $('#bar')]) {
   where.addEventListener('mouseover', (e) => {
+    // A finger has no hover: on a phone a tip coming up would make iOS spend the tap on it, and the button not open.
+    if (phone()) return;
     const t = e.target.closest('[data-tip]');
     if (t !== tipFor) sideTip(t);
   });
@@ -1107,8 +1168,9 @@ function openHistory() {
 
 /* ── prompt queue: sent when the agent's turn ends ── */
 let queueDlg = null;
-function openQueue() {
-  const s = sessions.find((x) => x.id === current);
+function openQueue(id) {
+  // From a key or the pill: the session shown; from a phone's row menu, that row's.
+  const s = sessions.find((x) => x.id === (typeof id === 'string' ? id : current));
   if (!s?.agent) return toast('这个会话里没有 Agent');
   closeQueue();
   const dlg = el('div', 'overlay');
@@ -1252,8 +1314,6 @@ function paintQueue() {
   if (pill.parentNode !== spot) spot.prepend(pill);
   pill.hidden = !q.length;
   pill.textContent = `排队 ${q.length} 条`;
-  const send = $('#say-send');
-  if (send) send.textContent = s?.agent && s.state === 'working' ? '排队' : '发送';
   if (!queueDlg) return;
   const qs = sessions.find((x) => x.id === queueDlg.id)?.queue || [];
   queueDlg.list.replaceChildren(
@@ -1319,7 +1379,10 @@ function fontSize() {
 
 function select(id, { focus = true } = {}) {
   // Shown before it opens: a hidden terminal would attach at a guessed 13 columns and squeeze the program.
-  if (phone()) document.body.classList.add('show-term');
+  if (phone()) {
+    document.body.classList.add('show-term');
+    pushPage();
+  }
   if (current !== id || !view || view.id !== id) {
     current = id;
     store.set('current', id);
@@ -1373,6 +1436,8 @@ function openView(id) {
   const search = new SearchAddon();
   term.loadAddon(search);
   term.open(host);
+  // On a phone the composer is where one types: a tap on the terminal scrolls and opens links, it raises no keyboard.
+  if (phone()) term.textarea?.setAttribute('inputmode', 'none');
   // A click on a link is the page's alone when it opens one (⌘, or a tap) or while the program reads
   // the mouse: Claude's full-screen view opens a link on any click, in the Mac's default browser.
   // ⌥ still selects text, as xterm lets it over a program that reads the mouse.
@@ -1407,6 +1472,11 @@ function openView(id) {
   });
   term.attachCustomKeyEventHandler((ev) => keyFilter(ev, v));
   imeShifted(term);
+  if (phone()) {
+    term.onWriteParsed(() => view === v && (askSoon(), paintToBottom()));
+    term.onScroll(() => view === v && paintToBottom());
+    touchScroll(host, term);
+  }
   v.ro = new ResizeObserver(() => {
     cancelAnimationFrame(v.raf);
     v.raf = requestAnimationFrame(() => {
@@ -1800,7 +1870,8 @@ async function create({ cwd, cmd = '', after = current } = {}) {
 }
 
 function currentDir() {
-  const s = sessions.find((x) => x.id === current);
+  // A phone's list has none shown: the one opened last stands in.
+  const s = sessions.find((x) => x.id === (current || (phone() && store.get('current', null))));
   return s?.cwd || s?.dir || s?.root || '~';
 }
 
@@ -1881,9 +1952,11 @@ async function closeCurrent(id = current) {
   if (!s) return;
   if (s.busy && !(await ask())) return;
   const next = id !== current || neighbor(s.id) === s.id ? null : neighbor(s.id);
+  const shown = id === current;
   try {
     await api('/api/close', { id: s.id });
-    if (next && next !== s.id) select(next);
+    if (phone()) shown && back();
+    else if (next && next !== s.id) select(next);
   } catch (e) {
     toast(e);
   }
@@ -1900,6 +1973,7 @@ async function resume(id) {
 function rename(id) {
   const row = rows.get(id);
   const s = sessions.find((x) => x.id === id);
+  if (s && phone()) return renameAsk(s);
   if (!row || !s) return;
   editing = id;
   const t = row.querySelector('.title');
@@ -1962,11 +2036,32 @@ async function openNew(dir) {
   $('#new-cmd').value = '';
   for (const b of $('#new-chips').children) b.classList.toggle('on', b.dataset.cmd === '');
   dlg.hidden = false;
-  $('#new-cmd').focus();
+  // A phone picks what to run with a tap; the keyboard would cover the tiles.
+  if (!phone()) $('#new-cmd').focus();
   try {
     const { dirs } = await api('/api/dirs');
     $('#new-dirs').replaceChildren(...dirs.map((d) => Object.assign(el('option'), { value: tilde(d) })));
+    if (phone()) paintRecent(dirs.slice(0, 12).map(tilde));
   } catch {}
+}
+// A phone's folders under the field, the one chosen dark.
+function paintRecent(dirs) {
+  const box = $('#new-recent');
+  const now = $('#new-cwd').value.trim();
+  const list = [...new Set([now, ...dirs])].filter(Boolean);
+  box.replaceChildren(
+    ...list.map((d) => {
+      const b = el('button', d === now ? 'on' : null, d.split('/').filter(Boolean).pop() || d);
+      b.type = 'button';
+      b.title = d;
+      b.onclick = () => {
+        $('#new-cwd').value = d;
+        for (const x of box.children) x.classList.toggle('on', x === b);
+      };
+      return b;
+    }),
+  );
+  box.scrollLeft = 0;
 }
 let home = '';
 function tilde(p) {
@@ -1975,6 +2070,11 @@ function tilde(p) {
 $('#new-chips').onclick = (e) => {
   const b = e.target.closest('button');
   if (!b) return;
+  // A phone's tile starts it at once, in the folder above.
+  if (phone()) {
+    $('#new-dlg').hidden = true;
+    return create({ cwd: $('#new-cwd').value.trim(), cmd: b.dataset.cmd });
+  }
   $('#new-cmd').value = b.dataset.cmd;
   for (const x of $('#new-chips').children) x.classList.toggle('on', x === b);
   $('#new-cmd').focus();
@@ -2071,7 +2171,10 @@ function showLogin() {
 }
 $('#login-form').onsubmit = (e) => {
   e.preventDefault();
-  token = $('#login-token').value.trim();
+  // The pairing link (…/#k=…) works as well as the bare token: a Home Screen app keeps its own storage, and the
+  // link is what the phone has to hand.
+  const v = $('#login-token').value.trim();
+  token = /[#&]k=([^&\s]+)/.exec(v)?.[1] || v;
   store.set('k', token);
   location.reload();
 };
@@ -2201,14 +2304,569 @@ $('#main').addEventListener('drop', async (e) => {
   }
 });
 
-/* ── phone: back, keys, composer ─────────────────── */
-$('#btn-back').onclick = () => {
+/* ── phone: two pages, the list and one session ──── */
+// A session opens as a page pushed over the list. Back is the button, the browser's own gesture or button (the page
+// is a history entry), or, in the home-screen app where iOS has no gesture, a swipe from the left edge.
+function pushPage() {
+  if (!history.state?.joTerm) history.pushState({ joTerm: true }, '');
+}
+function back() {
+  if (history.state?.joTerm) return history.back();
+  leavePage();
+}
+function leavePage() {
+  if (!document.body.classList.contains('show-term')) return;
   document.body.classList.remove('show-term');
-  closeView();
+  askHide();
+  say.blur();
+  // The terminal slides out with its picture, then closes; one opened meanwhile stays.
+  const v = view;
+  setTimeout(() => view === v && !document.body.classList.contains('show-term') && closeView(), 340);
   current = null;
   render();
   reportView();
-};
+  pollSubs();
+}
+addEventListener('popstate', () => phone() && !history.state?.joTerm && leavePage());
+// A reload starts on the list: the page it was on is no longer a step to go back from.
+if (history.state?.joTerm) history.replaceState(null, '');
+$('#btn-back').onclick = back;
+$('#btn-next').onclick = () => jump();
+$('#btn-more').onclick = () => current && phoneMenu(current, true);
+if (navigator.standalone) {
+  const main = $('#main');
+  let from = null;
+  main.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    from = e.touches.length === 1 && t.clientX < 24 && document.body.classList.contains('show-term') ? { x: t.clientX, y: t.clientY, dx: 0 } : null;
+  }, { passive: true });
+  main.addEventListener('touchmove', (e) => {
+    if (!from) return;
+    const t = e.touches[0];
+    from.dx = t.clientX - from.x;
+    // Up or down first: the terminal scrolls, the page stays.
+    if (!from.moved && Math.abs(t.clientY - from.y) > Math.abs(from.dx)) return void (from = null);
+    from.moved = true;
+    main.style.transition = 'none';
+    main.style.transform = `translateX(${Math.max(0, from.dx)}px)`;
+  }, { passive: true });
+  const end = () => {
+    if (!from?.moved) return void (from = null);
+    const go = from.dx > Math.min(110, innerWidth / 3);
+    from = null;
+    main.style.transition = '';
+    main.style.transform = '';
+    if (go) back();
+  };
+  main.addEventListener('touchend', end);
+  main.addEventListener('touchcancel', end);
+}
+
+// The list's own title line: Jo, how many sessions and how many run, or what keeps it from reaching them.
+let linked = true;
+let linkTimer = null;
+function linkUp(up) {
+  clearTimeout(linkTimer);
+  // A blink of the socket says nothing; only one that stays down for a moment is shown.
+  if (up) (linked = true), phone() && paintPhone();
+  else linkTimer = setTimeout(() => ((linked = false), phone() && paintPhone()), 1500);
+}
+function paintPhone() {
+  const sub = $('#pt-sub');
+  const running = sessions.filter((x) => x.state === 'working' && !x.cleared).length;
+  const [cls, text] = !linked ? ['warn', '连接中…'] : !coreUp ? ['down', '终端服务未连接'] : ['', sessions.length ? `${sessions.length} 个会话` + (running ? ` · ${running} 个在跑` : '') : ''];
+  sub.className = cls;
+  sub.textContent = text;
+  paintSend();
+  askSoon();
+}
+$('#ft-find').onclick = () => openSwitch();
+$('#pt-more').onclick = () =>
+  actionSheet([
+    ['分组方式', null, { sub: groupItems() }],
+    ['最近关闭的会话…', () => openHistory()],
+    ['重开刚关闭的', () => reopen()],
+    '-',
+    ['在其他设备上打开…', () => $('#btn-phone').click()],
+    ['重新载入', () => location.reload()],
+  ]);
+
+// What each row is doing, read on demand as the inbox reads it, while the list is on screen; and the choices of the
+// dialogs agents wait on, which 待处理 answers in place.
+let subPoll = null;
+const listAsks = new Map(); // id → its dialog as the server read it from the screen
+let optsAt = 0; // when choices last came or went in the list, moving the rows below them
+function pollSubs() {
+  clearInterval(subPoll);
+  if (!phone()) return;
+  const tick = async () => {
+    if (document.visibilityState !== 'visible' || document.body.classList.contains('show-term') || !sessions.length) return;
+    const waiting = pendingList().filter((s) => s.state === 'blocked' && !s.cleared).map((s) => s.id);
+    const [got, asks] = await Promise.all([
+      cards(sessions.map((s) => s.id)),
+      waiting.length ? api('/api/ask', { ids: waiting }).then((r) => r.asks || {}, () => ({})) : {},
+    ]);
+    for (const [id, c] of Object.entries(got)) inboxLines.set(id, c);
+    listAsks.clear();
+    for (const [id, a] of Object.entries(asks)) if (a) listAsks.set(id, a);
+    render();
+  };
+  tick();
+  subPoll = setInterval(tick, 5000);
+}
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && pollSubs());
+
+// A row's second line: [state class, words]. What it waits on, why it failed, the command it runs or its last reply;
+// a shell's last line of output, or its folder.
+function subOf(s) {
+  // A reply's own **bold** reads as asterisks in one line of plain text.
+  const line = (inboxLines.get(s.id)?.lines?.at(-1) || '').replace(/\*\*(.+?)\*\*/g, '$1');
+  const state = s.cleared ? null : s.state;
+  if (s.recovering) return ['', '终端正在恢复…'];
+  if (s.resumable) return ['', autoResume ? `正在恢复上次的 ${LABEL[s.resumable]} 会话…` : `上次的 ${LABEL[s.resumable]} 会话已中断，点 ↻ 恢复`];
+  if (state === 'blocked') return ['blocked', line.startsWith('$ ') ? '批准 ' + line : s.msg || line || '等你回应'];
+  if (state === 'error') return ['error', s.msg || '这一轮出错了'];
+  const todo = s.todo?.total ? ` · ${s.todo.done}/${s.todo.total}` : '';
+  if (state === 'working') return ['', (line || (s.tool ? `正在用 ${s.tool}` : '运行中…')) + todo];
+  if (s.unread && !s.agent) return ['done', line || '有新输出'];
+  if (s.agent) return [s.unread ? 'done' : '', line || s.prompt || ''];
+  const dir = tilde(s.cwd || s.dir || '');
+  return ['', line || (dir !== s.title ? dir : '')];
+}
+// The session page's line under its title: its project, then where it is in its turn.
+function barLine(s) {
+  const state = s.cleared ? null : s.state;
+  const word = s.recovering ? '恢复中' : s.resumable ? '已中断' : { working: s.tool ? `运行中 · ${s.tool}` : '运行中', blocked: '等你', error: s.msg || '出错了', done: '完成', idle: '空闲' }[state];
+  const queued = s.queue?.length ? `排队 ${s.queue.length} 条` : '';
+  // A shell's title is often its folder already: then its project stands there instead.
+  const dir = tilde(s.cwd || s.dir || '');
+  const where = s.agent || dir === s.title ? groupLabel(s.group) : dir;
+  return [state === 'blocked' ? 'blocked' : state === 'error' ? 'error' : '', [where, word, queued].filter(Boolean).join(' · ')];
+}
+function pendingBox() {
+  const list = pendingList();
+  if (!list.length) return [];
+  const box = el('div', 'group pend');
+  const head = el('div', 'ghead');
+  head.append(el('span', 'gname', '待处理'), el('span', 'gcount', String(list.length)));
+  const card = el('div', 'pcard');
+  for (const s of list) {
+    const row = rowEl(s);
+    row.append(el('div', 'opts'));
+    pinned.set(s.id, row);
+    card.append(row);
+  }
+  box.append(head, card);
+  return [box];
+}
+
+// 待处理's answers in place: the dialog's choices as the server read them; a tap picks one there, the server reading the
+// screen again first (an answer never goes to a dialog that moved on). The marked one is what Enter would pick.
+const REC = /\s*[(（](recommended|推荐)[)）]\s*/i;
+function paintOpts(box, s) {
+  const a = s.state === 'blocked' && !s.cleared ? listAsks.get(s.id) : null;
+  const key = a ? a.key + '\n' + a.selected : '';
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  optsAt = Date.now();
+  box.replaceChildren(
+    ...(a?.options || []).map((o, k) => {
+      const b = el('button', k === a.selected ? 'sel' : null);
+      b.append(el('span', 'n', String(o.n ?? k + 1)), el('span', 'l', o.label.replace(REC, ' ').trim()));
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        // A finger on its way to the row these pushed down lands here instead: not an answer.
+        if (Date.now() - optsAt < 400) return;
+        for (const x of box.children) x.disabled = true;
+        try {
+          await api('/api/answer', { id: s.id, k, key: a.key });
+          box.replaceChildren(el('span', 'said', `已选 ${o.label.replace(REC, ' ').trim()}`));
+          listAsks.delete(s.id);
+        } catch (err) {
+          toast(err);
+          box.dataset.key = '';
+          listAsks.delete(s.id);
+          render();
+        }
+      };
+      return b;
+    }),
+  );
+  box.scrollLeft = 0;
+}
+
+// A long press, as iOS opens a menu: the finger held still for half a second. The click the browser would make of
+// its release is cancelled: it would land on the sheet that just came up under the finger.
+function longPress(node, fn) {
+  let timer = null;
+  let held = false;
+  let at = null;
+  node.addEventListener('touchstart', (e) => {
+    const t = e.touches[0];
+    at = [t.clientX, t.clientY];
+    held = false;
+    timer = setTimeout(() => {
+      timer = null;
+      held = true;
+      fn();
+    }, 480);
+  }, { passive: true });
+  node.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (timer && Math.hypot(t.clientX - at[0], t.clientY - at[1]) > 8) clearTimeout(timer), (timer = null);
+  }, { passive: true });
+  node.addEventListener('touchend', (e) => {
+    clearTimeout(timer);
+    timer = null;
+    if (held) e.preventDefault();
+  });
+  node.addEventListener('touchcancel', () => (clearTimeout(timer), (timer = null)));
+  node.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+/* ── phone: sheets ───────────────────────────────── */
+// A sheet rises from the bottom over a dimmed page; a tap on the dim, 取消 or a pick puts it away.
+let sheetNow = null;
+function sheet(cls = '') {
+  sheetNow?.close(true);
+  const bg = el('div', 'sheet-bg');
+  const box = el('div', 'sheet' + (cls ? ' ' + cls : ''));
+  bg.append(box);
+  document.body.append(bg);
+  requestAnimationFrame(() => requestAnimationFrame(() => bg.classList.add('on')));
+  // Nothing in it takes a tap until it is up: a stray one from what opened it would pick for you.
+  bg.style.pointerEvents = 'none';
+  setTimeout(() => (bg.style.pointerEvents = ''), 300);
+  const me = {
+    box,
+    close: (now) => {
+      if (sheetNow === me) sheetNow = null;
+      bg.classList.remove('on');
+      now ? bg.remove() : setTimeout(() => bg.remove(), 300);
+    },
+  };
+  bg.onclick = (e) => e.target === bg && me.close();
+  sheetNow = me;
+  return me;
+}
+
+// The menus' items, [label, fn, {disabled, checked, sub, danger, stay}] or '-', as the iOS action sheet lays them out:
+// a group between separators, a submenu in the sheet's place with its way back, 取消 at the bottom. A node is shown as
+// it is (the font size's stepper).
+function actionSheet(items, title) {
+  const sh = sheet();
+  const paint = (list, head, up) => {
+    sh.box.replaceChildren(el('div', 'grab'));
+    if (head) sh.box.append(el('h4', null, head));
+    let grp = el('div', 'grp');
+    if (up) {
+      const b = el('button', 'up');
+      b.append(el('span', 'lb', '‹ 返回'));
+      b.onclick = up;
+      grp.append(b);
+      sh.box.append(grp);
+      grp = el('div', 'grp');
+    }
+    for (const it of list) {
+      if (it === '-') {
+        if (grp.childElementCount) sh.box.append(grp);
+        grp = el('div', 'grp');
+        continue;
+      }
+      if (it instanceof Node) {
+        grp.append(it);
+        continue;
+      }
+      const [label, fn, opt = {}] = it;
+      const b = el('button', opt.danger ? 'danger' : null);
+      b.append(el('span', 'lb', label));
+      if (opt.checked) b.append(el('span', 'ck', '✓'));
+      if (opt.sub) b.append(el('span', 'chev', '›'));
+      b.disabled = Boolean(opt.disabled || (!fn && !opt.sub));
+      b.onclick = () => {
+        if (opt.sub) return paint(opt.sub, label, () => paint(list, head, up));
+        if (!opt.stay) sh.close();
+        fn();
+      };
+      grp.append(b);
+    }
+    if (grp.childElementCount) sh.box.append(grp);
+    const end = el('div', 'grp');
+    const cancel = el('button', 'cancel', '取消');
+    cancel.onclick = () => sh.close();
+    end.append(cancel);
+    sh.box.append(end);
+  };
+  paint(items, title);
+  return sh;
+}
+
+// A session's menu on a phone, the same from a row's long press and the page's ⋯: what one does there most, then
+// 更多 with the desktop's own items that make sense without a pointer. At most seven at the top, as Persona keeps it.
+function phoneMenu(id, onPage = false) {
+  const s = sessions.find((x) => x.id === id);
+  if (!s) return;
+  const dir = s.dir || s.root;
+  const mark = (m) => () => api('/api/mark', { id, mark: m }).catch(toast);
+  const items = [
+    ['重命名…', () => rename(id)],
+    ...(s.agent ? [[s.queue?.length ? `排队的消息（${s.queue.length}）…` : '排队一句话…', () => openQueue(id)]] : []),
+    ...(onPage ? [['选择文字…', () => textSheet()], fontStepper()] : []),
+    '-',
+    s.unread || (s.state && !s.cleared && s.state !== 'idle') ? ['清除徽章', mark('')] : ['标为未读', () => api('/api/unseen', { id }).catch(toast)],
+    ['分叉会话', () => fork(id), { disabled: !s.hasSession }],
+    ['更多', null, { sub: [
+      ['设置前缀…', () => setPrefix(s)],
+      ['标记标签页', null, { sub: [
+        ['未读', () => api('/api/unseen', { id }).catch(toast), { checked: s.unread }],
+        ['处理中', mark('processing'), { checked: s.mark === 'processing' }],
+        ['失败', mark('failed'), { checked: s.mark === 'failed' }],
+      ] }],
+      ['复制标签页', () => create({ cwd: s.cwd || dir, after: id })],
+      ['拷贝路径', () => copy(dir)],
+      ['复制会话 ID', () => copySessionId(id), { disabled: !s.hasSession }],
+      ['复制标签页 ID', () => copy(s.id)],
+    ] }],
+    '-',
+    ['关闭会话', () => closeCurrent(id), { danger: true }],
+  ];
+  actionSheet(items, s.title);
+}
+
+// The terminal's size, a step at a time with the sheet still up.
+function fontStepper() {
+  const row = el('div', 'stepper');
+  const label = el('span', null, `字号 ${fontSize()}`);
+  const step = (n) => () => (setFont(n), (label.textContent = `字号 ${fontSize()}`));
+  const less = el('button', null, 'A−');
+  const more = el('button', null, 'A+');
+  less.onclick = step(-1);
+  more.onclick = step(1);
+  row.append(label, less, more);
+  return row;
+}
+
+// The screen and its history as text the system can select from: a terminal's canvas has none to hold on to.
+function textSheet() {
+  const t = view?.term;
+  if (!t) return;
+  const b = t.buffer.active;
+  const lines = [];
+  for (let y = Math.max(0, b.length - 600); y < b.length; y++) {
+    const l = b.getLine(y);
+    if (!l) continue;
+    const text = l.translateToString(true);
+    if (l.isWrapped && lines.length) lines[lines.length - 1] += text;
+    else lines.push(text);
+  }
+  const sh = sheet('text');
+  const pre = el('pre', null, lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd());
+  const grp = el('div', 'grp');
+  const all = el('button', 'cancel', '全部拷贝');
+  all.onclick = () => (copy(pre.textContent), sh.close());
+  const done = el('button', 'cancel', '完成');
+  done.onclick = () => sh.close();
+  grp.append(all, done);
+  sh.box.append(el('div', 'grab'), pre, grp);
+  requestAnimationFrame(() => (pre.scrollTop = pre.scrollHeight));
+}
+
+// Rename asks in a sheet: on a phone the row is not on the page that shows the session.
+async function renameAsk(s) {
+  const t = await ask({ title: '重命名', text: '留空恢复自动标题。', ok: '确定', cancel: '取消', input: { value: s.bare, placeholder: '会话名' } });
+  if (t != null && t.trim() !== s.bare) api('/api/title', { id: s.id, title: t }).catch(toast);
+}
+
+/* ── phone: an agent's dialog, answered by a tap ─── */
+// While an agent waits on a dialog with choices (its own question, an approval, Claude's folder trust), they come
+// up as buttons in the composer's place, read from the screen as it is (web/ask.js); a tap moves the dialog's
+// marker there and presses Enter, after reading the screen once more. 收起 folds them into a strip, 打字 opens the
+// composer for an answer in words.
+let askNow = null; // {id, ask, key}
+const askFolded = new Set(); // the dialogs (by their words) folded away
+let askSent = null; // {key, at}: the one just answered, kept off while the screen catches up
+let askTimer = null;
+let askGuard = null;
+function askSoon() {
+  clearTimeout(askTimer);
+  askTimer = setTimeout(paintAsk, 120);
+}
+function screenRows(t) {
+  const b = t.buffer.active;
+  const out = [];
+  for (let y = b.baseY; y < b.baseY + t.rows; y++) out.push(b.getLine(y)?.translateToString(true) ?? '');
+  return out;
+}
+function askHide() {
+  askNow = null;
+  $('#askp').hidden = true;
+  paintToBottom();
+}
+function paintAsk() {
+  const s = sessions.find((x) => x.id === current);
+  const v = view;
+  const on = phone() && v && s && s.id === v.id && s.state === 'blocked' && !s.cleared && document.body.classList.contains('show-term');
+  const a = on ? askOf(screenRows(v.term), v.term.cols) : null;
+  const key = a ? askKey(s.id, a) : '';
+  if (!a || (askSent?.key === key && Date.now() - askSent.at < 2500)) return askHide();
+  const p = $('#askp');
+  const mini = askFolded.has(key);
+  const sig = key + a.selected + mini;
+  if (askNow?.sig === sig && !p.hidden) return;
+  // Coming up (or turning into another dialog) under a finger, it lets the tap through to what was there.
+  if (p.hidden || askNow?.key !== key) {
+    p.style.pointerEvents = 'none';
+    clearTimeout(askGuard);
+    askGuard = setTimeout(() => (p.style.pointerEvents = ''), 300);
+  }
+  askNow = { id: s.id, ask: a, key, sig };
+  const head = el('div', 'ak-head');
+  const mark = el('span', 'ind blocked');
+  // What it asks for, in Persona's three kinds: a command to approve, a question, or just a choice.
+  const name = s.agentLabel || '程序';
+  const what = a.context.length ? `${name} 要你批准` : a.question ? `${name} 在问你` : `${name} 在等你选`;
+  const who = el('span', 'ak-who', mini ? `${what} · ${a.options.length} 个选项` : what);
+  const fold = el('button', null, mini ? '展开' : '收起');
+  fold.onclick = (e) => {
+    e.stopPropagation();
+    mini ? askFolded.delete(key) : askFolded.add(key);
+    askNow = null;
+    paintAsk();
+  };
+  head.append(mark, who, fold);
+  if (mini) head.onclick = fold.onclick;
+  const kids = [head];
+  if (!mini) {
+    if (a.question) kids.push(el('div', 'ak-q', a.question));
+    if (a.context.length) kids.push(el('pre', 'ak-ctx', a.context.join('\n')));
+    const opts = el('div', 'ak-opts');
+    // Two short ones side by side, as Yes and No are; else one under another.
+    if (a.options.length === 2 && a.options.every((o) => !o.detail && [...o.label].length <= 12)) opts.classList.add('two');
+    a.options.forEach((o, k) => {
+      const b = el('button', 'ak-opt' + (k === a.selected ? ' sel' : ''));
+      const l = el('span', 'ak-l', o.label.replace(REC, ' ').trim());
+      if (REC.test(o.label)) l.append(el('span', 'ak-rec', '推荐'));
+      if (o.detail) l.append(el('small', null, o.detail));
+      b.append(el('span', 'ak-n', String(o.n ?? k + 1)), l);
+      b.onclick = () => answer(k);
+      opts.append(b);
+    });
+    const foot = el('div', 'ak-foot');
+    const type = el('button', null, '打字回答');
+    type.onclick = () => {
+      askFolded.add(key);
+      askNow = null;
+      paintAsk();
+      say.focus();
+    };
+    const esc = el('button', null, 'Esc 取消');
+    esc.onclick = () => view && send(view, enc.encode('\x1b'));
+    foot.append(type, esc);
+    kids.push(opts, foot);
+  }
+  p.replaceChildren(...kids);
+  p.classList.toggle('mini', mini);
+  p.style.minHeight = mini ? '' : $('#composer').offsetHeight + 'px';
+  $('#main').style.setProperty('--comp-h', $('#composer').offsetHeight + 'px');
+  p.hidden = false;
+  paintToBottom();
+}
+function answer(k) {
+  const v = view;
+  const was = askNow;
+  if (!v || !was) return;
+  // The dialog may have moved on under the finger: only the same one, read again now, is answered.
+  const a = askOf(screenRows(v.term), v.term.cols);
+  const same = a && askKey(was.id, a) === was.key;
+  if (!same) return paintAsk();
+  for (const b of $('#askp').querySelectorAll('.ak-opt')) b.disabled = true;
+  askSent = { key: was.key, at: Date.now() };
+  // One key at a time, as fingers press them: the list moves before Enter picks.
+  const keys = answerKeys(a, k, v.term.modes.applicationCursorKeysMode);
+  keys.forEach((seq, i) => setTimeout(() => view === v && send(v, enc.encode(seq)), i * 70 + (seq === '\r' && i ? 80 : 0)));
+  setTimeout(askHide, keys.length * 70 + 120);
+}
+
+// A finger drags the terminal's history up and down, a line per row it travels and on for a while after it lets go, as
+// a list scrolls: xterm 6 draws its own scrolling and leaves touch out. A program that reads the mouse or has no history
+// (Claude's full screen, less) gets the wheel instead, as xterm hands it on.
+function touchScroll(host, term) {
+  let y = null;
+  let acc = 0;
+  let vel = 0;
+  let last = 0;
+  let glide = 0;
+  const rowH = () => host.clientHeight / term.rows || 14;
+  const move = (px) => {
+    acc += px;
+    const n = Math.trunc(acc / rowH());
+    if (!n) return;
+    acc -= n * rowH();
+    const b = term.buffer.active;
+    if (b.type === 'normal' && term.modes.mouseTrackingMode === 'none') return term.scrollLines(-n);
+    const r = host.getBoundingClientRect();
+    const on = host.querySelector('.xterm-screen');
+    on?.dispatchEvent(new WheelEvent('wheel', { deltaY: -n * rowH(), deltaMode: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true }));
+  };
+  host.addEventListener('touchstart', (e) => {
+    cancelAnimationFrame(glide);
+    if (e.touches.length !== 1) return void (y = null);
+    y = e.touches[0].clientY;
+    acc = vel = 0;
+    last = e.timeStamp;
+  }, { passive: true });
+  host.addEventListener('touchmove', (e) => {
+    if (y == null || e.touches.length !== 1) return;
+    const ny = e.touches[0].clientY;
+    const dy = ny - y;
+    // A tap that wobbles stays a tap (a link opens on it).
+    if (!acc && Math.abs(dy) < 6 && !vel) return;
+    e.preventDefault();
+    const dt = Math.max(1, e.timeStamp - last);
+    vel = 0.8 * (dy / dt) + 0.2 * vel;
+    last = e.timeStamp;
+    y = ny;
+    move(dy);
+  }, { passive: false });
+  host.addEventListener('touchend', () => {
+    if (y == null) return;
+    y = null;
+    let v = vel * 16;
+    const step = () => {
+      if (Math.abs(v) < 0.5) return;
+      move(v);
+      v *= 0.95;
+      glide = requestAnimationFrame(step);
+    };
+    if (Math.abs(v) > 2) glide = requestAnimationFrame(step);
+  });
+}
+
+// Over the terminal's bottom right, above the composer or the card: the next session waiting, and back to the newest
+// line while the terminal is scrolled up.
+function paintToBottom() {
+  const b = $('#tobottom');
+  const n = $('#btn-next');
+  const a = $('#askp');
+  const t = view?.term;
+  const up = phone() && t && t.buffer.active.viewportY < t.buffer.active.baseY - 1;
+  b.hidden = !up;
+  if (!phone()) return;
+  const comp = $('#composer').offsetHeight;
+  let y = (a.hidden ? comp : a.classList.contains('mini') ? comp + 8 + a.offsetHeight : a.offsetHeight) + 12;
+  n.style.bottom = y + 'px';
+  if (n.offsetHeight) y += n.offsetHeight + 10;
+  if (up) b.style.bottom = y + 'px';
+}
+$('#tobottom').onclick = () => (view?.term.scrollToBottom(), paintToBottom());
+
+// The new session's choices as tiles, each with its mark.
+if (phone()) {
+  const AGENT_OF = { claude: 'claude', codex: 'codex', agy: 'agy', traecli: 'trae', doubao: 'doubao' };
+  for (const b of $('#new-chips').children) b.prepend(AGENT_OF[b.dataset.cmd] ? aiMark(AGENT_OF[b.dataset.cmd]) : Object.assign(el('span'), { innerHTML: TTY }).firstChild);
+}
+
+/* ── phone: keys, composer ───────────────────────── */
 // What answering an agent takes comes first, on screen without scrolling.
 const KEYS = [
   ['esc', '\x1b'], ['1', '1'], ['2', '2'], ['3', '3'], ['↵', '\r'], ['↑', 'A'], ['↓', 'B'], ['^C', '\x03'],
@@ -2231,8 +2889,22 @@ const say = $('#say-text');
 const grow = () => {
   say.style.height = 'auto';
   say.style.height = Math.min(say.scrollHeight, window.innerHeight * 0.3) + 'px';
+  paintSend();
 };
 say.oninput = grow;
+// The one button: send what is written, queue it while the agent works, or press Enter when there is nothing.
+function paintSend() {
+  const s = sessions.find((x) => x.id === current);
+  const working = Boolean(s?.agent && s.state === 'working');
+  const has = say.value.trim() !== '';
+  const btn = $('#say-send');
+  btn.dataset.mode = has ? (working ? 'queue' : 'send') : 'enter';
+  btn.textContent = has && working ? '排队' : has ? '发送' : '回车';
+  btn.setAttribute('aria-label', btn.textContent);
+  const who = s?.agent ? ' ' + s.agentLabel : '终端';
+  const hint = working ? `排队给${who}，这一轮结束后发出` : `发给${who}（回车换行）`;
+  if (say.placeholder !== hint) say.placeholder = hint;
+}
 $('#say-send').onmousedown = (e) => e.preventDefault();
 $('#say-send').onclick = async () => {
   if (!view) return;
@@ -2270,13 +2942,26 @@ $('#say-file').onchange = async (e) => {
     toast(err);
   }
 };
-// iOS keeps the layout viewport when the keyboard opens; size the app to what is visible.
+// iOS keeps the layout viewport when the keyboard opens; size the app to what is visible, and the sheets with it.
 if (window.visualViewport) {
+  const vv = window.visualViewport;
+  let tall = 0;
+  let wide = 0;
   const fitVV = () => {
-    document.getElementById('app').style.height = phone() ? `${window.visualViewport.height}px` : '';
+    const de = document.documentElement;
+    document.getElementById('app').style.height = phone() ? `${vv.height}px` : '';
+    de.style.setProperty('--vvh', `${vv.height}px`);
+    de.style.setProperty('--vvt', `${vv.offsetTop}px`);
+    // With the keyboard up the home bar is under it: the composer keeps no room for it. The keyboard resizes the
+    // page too (interactive-widget=resizes-content), so it shows only against the tallest this orientation has been.
+    if (vv.width !== wide) (wide = vv.width), (tall = 0);
+    tall = Math.max(tall, vv.height);
+    document.body.classList.toggle('kb', phone() && tall - vv.height > 120);
     window.scrollTo(0, 0);
+    if (phone()) requestAnimationFrame(() => (askNow && paintAsk(), paintToBottom()));
   };
-  window.visualViewport.addEventListener('resize', fitVV);
+  vv.addEventListener('resize', fitVV);
+  vv.addEventListener('scroll', () => phone() && fitVV());
   fitVV();
 }
 
@@ -2351,6 +3036,7 @@ async function start() {
     autoResume = st.autoResume;
     home = st.home || '';
     onSessions();
+    pollSubs();
   } catch {
     return;
   }

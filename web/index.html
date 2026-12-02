@@ -8,6 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jo">
+<meta name="format-detection" content="telephone=no">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -21,11 +22,16 @@
     <div class="drag"><div id="tools">
       <button id="t-new" data-tip="新建会话" data-keys="⌘ T"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button><button id="t-more" data-tip="新建选项"><svg viewBox="0 0 16 16"><path d="M5 6.5l3 3 3-3"/></svg></button><button id="t-phone" data-tip="在手机上打开"><svg viewBox="0 0 16 16"><rect x="4.5" y="2" width="7" height="12" rx="1.5"/><path d="M7 11.5h2"/></svg></button><button id="t-bell" data-tip="收件箱 — 每个会话在做什么"><svg viewBox="0 0 16 16"><path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3z"/><path d="M6.5 14a1.5 1.5 0 0 0 3 0"/></svg></button><button id="t-side" data-tip="切换侧栏" data-keys="⇧ ⌘ L"><svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M6 3v10"/></svg></button>
     </div></div>
+    <header id="ptop" class="ph">
+      <div class="pt-name"><b>Jo</b><span id="pt-sub"></span></div>
+      <button id="pt-more" aria-label="更多"><svg viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/></svg></button>
+    </header>
     <div id="list"></div>
     <div id="inbox"></div>
     <footer id="foot">
       <button id="btn-new" title="新建（⌘N；⌘T 在当前目录开 shell）">＋ 新建</button>
       <span class="needs" id="needs"></span>
+      <button class="ph" id="ft-find" aria-label="找会话"><svg viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5.6"/><path d="M13 13l4 4"/></svg></button>
       <button id="btn-inbox" title="收件箱 — 每个会话在做什么">收件箱</button>
       <button id="btn-phone" title="在手机上打开">手机</button>
     </footer>
@@ -39,6 +45,8 @@
       <span id="bar-tag"></span>
       <span class="gap"></span>
       <span id="bar-ind"></span>
+      <span class="ph" id="bar-sub"></span>
+      <button class="ph" id="btn-more" aria-label="更多"><svg viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/></svg></button>
     </header>
     <div id="term"></div>
     <div id="find" hidden>
@@ -51,11 +59,14 @@
     <div id="tip" hidden></div>
     <div id="banner" hidden></div>
     <div id="empty" hidden></div>
+    <button class="ph" id="btn-next" aria-label="下一个待处理"></button>
+    <button class="ph" id="tobottom" aria-label="回到底部" hidden><svg viewBox="0 0 20 20"><path d="M10 4v11M5.5 10.5L10 15l4.5-4.5"/></svg></button>
+    <div class="ph" id="askp" hidden></div>
     <div id="composer">
       <div id="keys"></div>
       <div id="say">
         <textarea id="say-text" rows="1" placeholder="发给终端（回车换行，点发送提交）" enterkeyhint="enter" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
-        <button id="say-send">发送</button>
+        <button id="say-send" aria-label="发送">发送</button>
       </div>
       <input type="file" id="say-file" accept="image/*" hidden>
     </div>
@@ -68,6 +79,7 @@
     <label class="field"><span>目录</span><input id="new-cwd" list="new-dirs" spellcheck="false"></label>
     <datalist id="new-dirs"></datalist>
     <label class="field"><span>命令</span><input id="new-cmd" placeholder="留空是 shell" spellcheck="false"></label>
+    <div class="ph" id="new-recent"></div>
     <div class="chips" id="new-chips">
       <button type="button" data-cmd="claude">Claude</button>
       <button type="button" data-cmd="codex">Codex</button>
@@ -91,7 +103,7 @@
 <div class="overlay" id="login-dlg" hidden>
   <form class="card" id="login-form">
     <h3>连接 Jo</h3>
-    <p class="hint">在 Mac 上运行 <code>jo pair</code> 扫码打开；或把令牌（<code>~/.config/jo/config.json</code> 里的 token）粘贴到这里。</p>
+    <p class="hint">在 Mac 上运行 <code>jo pair</code> 扫码打开；或把配对链接、令牌（<code>~/.config/jo/config.json</code> 里的 token）粘贴到这里。</p>
     <label class="field"><span>令牌</span><input id="login-token" spellcheck="false" autocapitalize="off"></label>
     <div class="row-btns"><button type="submit" class="primary">连接</button></div>
   </form>

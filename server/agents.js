@@ -49,7 +49,8 @@ export function agentOf(term) {
 // The title without status glyphs, Codex's " | <folder>" tail, a bare thread id or a generic name.
 export function cleanTitle(title, agent) {
   let t = String(title || '').replace(LEAD_GLYPH, '').trim();
-  if (agent === 'codex') t = t.replace(/\s+\|\s+[^|]*$/, '').trim();
+  // Codex: "<title> | <dir>", led by "[ ! ] Action Required | " (its mark blinking to "[ . ]") on an approval.
+  if (agent === 'codex') t = t.replace(/\s+\|\s+[^|]*$/, '').replace(/^\[[^\]|]{1,5}\][^|]*\|\s*/, '').trim();
   if (UUID.test(t) && t.replace(UUID, '').trim() === '') return '';
   if (/^(claude code|codex|antigravity|agy)$/i.test(t)) return '';
   return t;

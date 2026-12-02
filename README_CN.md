@@ -6,6 +6,7 @@
   <p>
     <a href="docs/usage.md">完整用法</a> ·
     <a href="docs/design.md">设计取舍</a> ·
+    <a href="docs/mobile.md">手机端</a> ·
     <a href="docs/persona.md">配合 Persona</a>
   </p>
   <img src="https://img.shields.io/badge/platform-macOS-1A1A1A?style=flat-square" alt="macOS">
@@ -23,7 +24,7 @@ Jo 是我自用的 AI 终端，Mac App 和命令都叫 Jo（`jo`）。界面参�
 ## 特性
 
 - **关窗不断**：所有程序都跑在 herdr-core 里。关掉窗口、重启 Jo，程序照常跑；重启电脑后，终端在原目录回来，Claude / Codex / agy / TRAE / 豆包的对话自动接上
-- **Mac 和手机同一批会话**：手机浏览器打开就是同一个列表、同一批终端，经 Tailscale 或局域网 HTTPS 访问，扫码配对；手机上有输入框（中文输入法直接用）和常用键
+- **Mac 和手机同一批会话**：手机浏览器打开就是同一个列表、同一批终端，经 Tailscale 或局域网 HTTPS 访问，扫码配对；加到主屏幕就是一个 App。Agent 问你的选项变成按钮，在列表里或会话里点一下就答；还有输入框（中文输入法直接用）和常用键
 - **一眼看清每个 Agent**：标题后带 Claude / Codex / agy / TRAE / 豆包的图标；行尾标出正在跑、等你、出错、没看时跑完、重启后可恢复和排队条数，看一眼就算已读，所有设备同步
 - **等你的不会漏**：`⌘⇧U` 跳到等你的会话；收件箱列出每个会话在做什么；离开电脑时，有 Agent 等你或跑完了，发一张飞书卡片叫你回来
 - **消息排队**：`⌘⇧M` 排一句话，Agent 这一轮结束后自动发出，一次一条，重启不丢
@@ -87,15 +88,21 @@ Agent 之间派活直接用 `hc`（`hc run --bg … / hc send / hc wait`，见 `
 
 ## 在手机上用
 
-默认只监听本机，要在手机上用二选一：
+默认只监听本机，要在手机上用，选一种：
 
 ```sh
 jo remote tailscale   # 推荐：只监听 Tailscale 地址，WireGuard 加密
 jo remote lan         # 局域网 HTTPS（自签证书，端口 7767）
+jo relay <ssh> <IP>   # 外网：照 Persona 的做法，经开发机上的中继，Mac 主动连出去
 jo pair               # 出二维码；二维码里带访问令牌，别外传
 ```
 
-LAN 模式第一次要在手机上装证书并信任，步骤见 [完整用法 › 手机](docs/usage.md#手机)。离开电脑时想被叫回来，用 `jo notify on <飞书邮箱>`。
+LAN 模式第一次要在手机上装证书并信任，步骤见 [完整用法 › 手机](docs/usage.md#手机)。在 Safari 里“添加到主屏幕”就是一个全屏 App：
+- 列表最上面是“待处理”，Agent 问你的选项直接点；
+- 会话页里对话框变成选项卡片，一点就答；
+- 右下角“下一个”跳到下一个等你的会话，常用操作都在拇指够得着的下半屏。
+
+设计和对照 Persona 的取舍见 [手机端](docs/mobile.md)。离开电脑时想被叫回来，用 `jo notify on <飞书邮箱>`。
 
 ## 常见问题
 
@@ -123,7 +130,7 @@ server/index.js     HTTP / WebSocket、鉴权、终端流中继
 server/queue.js     排队消息：一轮结束后发下一条   server/awake.js 运行时防休眠
 server/history.js   最近关闭的会话：记在 core 的 jo.closed 文档里，标题按需从 Agent 的记录读
 server/edits.js     ⌃G 的编辑：jo edit 把文件交给在前台显示这个终端的窗口，等它改完
-server/notify.js    飞书提醒   server/tls.js 局域网证书   server/config.js 配置
+server/notify.js    飞书提醒   server/tls.js 局域网证书   server/relay.js 外网中继（两端）   server/config.js 配置
 web/                界面（xterm.js，无构建步骤）
 mac/                Jo.app（WKWebView 外壳）
 scripts/persona-compat.mjs  按 Persona 的方式驱动 core，检查 Jo 看到的一致

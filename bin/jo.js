@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // jo: open the app, list and start sessions, and manage the background service.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, savedConfig, saveConfig, cleanEnv, claudeDirs, CONFIG_FILE } from '../server/config.js';
+import { loadConfig, savedConfig, saveConfig, cleanEnv, claudeDirs, CONFIG_DIR, CONFIG_FILE } from '../server/config.js';
 import { Hc } from '../server/hc.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,6 +28,7 @@ const HELP = `jo — 自用 AI 终端（herdr-core 持有终端，桌面和手�
   jo status              服务、herdr-core 和远程访问的状态
   jo pair                手机扫码打开（需先 jo remote …）
   jo remote local|tailscale|lan   远程访问：只本机 / 经 Tailscale / 局域网 HTTPS
+  jo relay <ssh 目标> <IP> | off  外网：照 Persona 的做法，经开发机上的中继（Mac 主动连出去）
   jo notify on <邮箱> | off | test   离开时用飞书卡片叫你
   jo install             装后台服务（登录自启）、Mac App、jo 命令和 Agent hook
   jo uninstall           卸掉后台服务和 Jo 的 Agent hook（终端都在 herdr-core 里，不受影响）
@@ -289,6 +291,41 @@ async function main(argv) {
       if (mode === 'lan') console.log('局域网 HTTPS：同网段的人能连上端口，靠令牌和证书挡住；公司网络更推荐 tailscale。');
       if (await up(cfg)) restart(cfg);
       console.log(`远程访问：${mode}${mode === 'local' ? '' : '。jo pair 出二维码'}`);
+      return;
+    }
+    case 'relay': {
+      // Off the LAN, as Persona does: a relay on a machine the phone reaches (the dev box running Persona's hub), and
+      // this Mac dialing out to it. Deployed over ssh as a systemd user service.
+      const saved = savedConfig();
+      if (rest[0] === 'off') {
+        saveConfig({ ...saved, relay: undefined });
+        if (await up(cfg)) restart(cfg);
+        return console.log('中继已停用（开发机上的 jo-relay 服务还在，可以 systemctl --user disable --now jo-relay）');
+      }
+      const [target, ip] = rest;
+      if (!target || !/^\d+\.\d+\.\d+\.\d+$/.test(ip || '')) throw new Error('用法：jo relay <ssh 目标> <它的 IP> | off');
+      const { ensureCert, issue, CERT } = await import('../server/tls.js');
+      ensureCert();
+      const dir = path.join(CONFIG_DIR, 'relay');
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      issue({ ip: [ip] }, path.join(dir, 'key.pem'), path.join(dir, 'cert.pem'));
+      fs.appendFileSync(path.join(dir, 'cert.pem'), fs.readFileSync(CERT));
+      const port = saved.relay?.port || 18767;
+      const key = crypto.randomBytes(24).toString('base64url');
+      fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ port, key }), { mode: 0o600 });
+      fs.copyFileSync(path.join(ROOT, 'server', 'relay.js'), path.join(dir, 'relay.js'));
+      fs.writeFileSync(path.join(dir, 'jo-relay.service'), [
+        '[Unit]', 'Description=Jo relay', '', '[Service]', 'ExecStart=/usr/bin/env node %h/.jo-relay/relay.js %h/.jo-relay',
+        'Restart=always', 'RestartSec=3', '', '[Install]', 'WantedBy=default.target', '',
+      ].join('\n'));
+      const ssh = (cmd) => execFileSync('ssh', ['-o', 'BatchMode=yes', target, cmd], { stdio: 'inherit' });
+      ssh('mkdir -p ~/.jo-relay ~/.config/systemd/user && chmod 700 ~/.jo-relay');
+      execFileSync('scp', ['-q', '-o', 'BatchMode=yes', ...['relay.js', 'cert.pem', 'key.pem', 'relay.json'].map((f) => path.join(dir, f)), `${target}:.jo-relay/`], { stdio: 'inherit' });
+      execFileSync('scp', ['-q', '-o', 'BatchMode=yes', path.join(dir, 'jo-relay.service'), `${target}:.config/systemd/user/`], { stdio: 'inherit' });
+      ssh('systemctl --user daemon-reload && systemctl --user enable jo-relay && systemctl --user restart jo-relay');
+      saveConfig({ ...saved, relay: { host: ip, port, key } });
+      if (await up(cfg)) restart(cfg);
+      console.log(`中继：https://${ip}:${port}（手机在公司网络或 VPN 下打开）。jo pair 出二维码`);
       return;
     }
     case 'notify': {

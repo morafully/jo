@@ -26,6 +26,7 @@ import {
   cardLine,
   forkLine,
 } from './agents.js';
+import { askOf, askKey } from '../web/ask.js';
 
 export const L = {
   mine: 'jo',
@@ -778,6 +779,35 @@ export class Sessions extends EventEmitter {
     // At its prompt the shell's last row is the prompt itself, which says nothing.
     if (!t.foreground || isShell(t.foreground)) rows.pop();
     return { lines: rows.slice(-2).map((l) => l.slice(0, 160)) };
+  }
+
+  // The dialog an agent waits on, read from its screen when asked and never kept, for a phone to answer from the
+  // list; null when it waits on none Jo can read.
+  async ask(id) {
+    const t = this.terms.get(id);
+    if (this.get(id)?.state !== 'blocked') return null;
+    let text = '';
+    try {
+      text = (await this.hc.call('terminal.read', { terminal: id, lines: 0 }, { timeout: 2000 })).text;
+    } catch {
+      return null;
+    }
+    const a = askOf(String(text).split('\n'), t.cols || 80);
+    return a && { ...a, key: askKey(id, a) };
+  }
+
+  // Picks option k of the dialog `key` names: read again first, so a dialog that moved on in the meantime is left
+  // alone; then the arrows to it and Enter, a key at a time as fingers press them.
+  async answer(id, k, key) {
+    const a = await this.ask(id);
+    if (!a || a.key !== key || !a.options[k]) return { error: '对话框已经变了，打开会话看看' };
+    const d = k - a.selected;
+    const keys = [...Array(Math.abs(d)).fill(d > 0 ? 'down' : 'up'), 'enter'];
+    for (const [i, name] of keys.entries()) {
+      if (i) await new Promise((r) => setTimeout(r, name === 'enter' ? 150 : 70));
+      await this.hc.call('terminal.keys', { terminal: id, keys: [name] }, { timeout: 5000 });
+    }
+    return { ok: true };
   }
 
   closedOf(id) {

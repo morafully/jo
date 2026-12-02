@@ -20,6 +20,7 @@ import { History } from './history.js';
 import { resumeLine } from './agents.js';
 import { loadConfig, claudeDirs, startCore, lanAddresses } from './config.js';
 import { ensureCert, CERT } from './tls.js';
+import { link } from './relay.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = path.join(ROOT, 'web');
@@ -95,6 +96,8 @@ export async function main() {
     srv.listen(where.port, where.host, () => log(`listening on ${where.tls ? 'https' : 'http'}://${where.host}:${where.port}`));
     servers.push(srv);
   }
+  // Off the LAN, as Persona does: dial out to the relay on the dev box (jo relay).
+  if (config.relay?.host) link({ ...config.relay, ca: fs.readFileSync(CERT) }, config.port, log);
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
   for (const srv of servers) {
@@ -123,7 +126,8 @@ export async function main() {
 
 function remoteListen(config) {
   if (config.bind === 'local') return null;
-  if (config.bind === 'lan') return { host: '0.0.0.0', port: config.port + 1, tls: true };
+  // IPv6 as well: a phone often resolves the .local name to the Mac's IPv6 link-local address only.
+  if (config.bind === 'lan') return { host: '::', port: config.port + 1, tls: true };
   if (config.bind === 'tailscale') {
     const ts = lanAddresses().find((a) => a.tailscale);
     if (!ts) {
@@ -136,10 +140,11 @@ function remoteListen(config) {
 }
 
 function remoteUrls(config) {
+  const relay = config.relay?.host ? [{ label: '中继', url: `https://${config.relay.host}:${config.relay.port}` }] : [];
   const where = remoteListen(config);
-  if (!where) return [];
+  if (!where) return relay;
   const scheme = where.tls ? 'https' : 'http';
-  if (where.host !== '0.0.0.0') return [{ label: config.bind, url: `${scheme}://${where.host}:${where.port}` }];
+  if (where.host !== '::') return [{ label: config.bind, url: `${scheme}://${where.host}:${where.port}` }, ...relay];
   let host = os.hostname();
   try {
     host = execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8' }).trim() + '.local';
@@ -147,6 +152,7 @@ function remoteUrls(config) {
   return [
     ...lanAddresses().map((a) => ({ label: a.name, url: `${scheme}://${a.address}:${where.port}` })),
     { label: 'Bonjour', url: `${scheme}://${host}:${where.port}` },
+    ...relay,
   ];
 }
 
@@ -266,6 +272,13 @@ async function route(req, res, ctx) {
     await Promise.all(ids.map(async (x) => (cards[x] = await sessions.card(x))));
     return json(res, 200, { cards });
   }
+  // What an agent's dialog offers, for a phone's 待处理 to answer without opening the session (web/ask.js).
+  if (p === '/api/ask') {
+    const ids = Array.isArray(body.ids) ? body.ids.slice(0, 50).map(String) : [];
+    const asks = {};
+    await Promise.all(ids.map(async (x) => (asks[x] = await sessions.ask(x))));
+    return json(res, 200, { asks });
+  }
   if (p === '/api/reopen') {
     const c = closed.pop();
     if (!c) return json(res, 400, { error: '没有刚关闭的会话' });
@@ -369,6 +382,10 @@ async function route(req, res, ctx) {
     return json(res, 200, { ok: true });
   }
   if (p === '/api/resume') return json(res, 200, { ok: await sessions.resume(id, { manual: true }) });
+  if (p === '/api/answer') {
+    const r = await sessions.answer(id, Number(body.k), String(body.key || ''));
+    return json(res, r.error ? 409 : 200, r);
+  }
   if (p === '/api/queue') {
     const r = await ctx.queue.change(id, body);
     return json(res, r.error ? 400 : 200, r);

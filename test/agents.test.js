@@ -40,6 +40,8 @@ test('titles lose status glyphs, the Codex folder tail and bare ids', () => {
   assert.equal(cleanTitle('◐ 只回复 ok 测试', 'claude'), '只回复 ok 测试');
   assert.equal(cleanTitle('⠇ 回复 ok | jo', 'codex'), '回复 ok');
   assert.equal(cleanTitle('回复 ok | jo', 'codex'), '回复 ok');
+  assert.equal(cleanTitle('[ ! ] Action Required | 创建 codex-ok.txt | jo-notes', 'codex'), '创建 codex-ok.txt');
+  assert.equal(cleanTitle('[ . ] Action Required | 创建 codex-ok.txt | jo-notes', 'codex'), '创建 codex-ok.txt');
   assert.equal(cleanTitle('⠋ 01a221ed-f003-7d93-9a2f-bffd9c0c44c2 | jo', 'codex'), '');
   assert.equal(cleanTitle('Claude Code', 'claude'), '');
   assert.equal(cleanTitle('【进行中】新会话【未沉淀】', 'agy'), '【进行中】新会话【未沉淀】');

@@ -21,7 +21,8 @@ test('an IME’s Enter neither saves nor cancels a rename', () => {
       el: () => input,
       api: (path, body) => (saved.push(body), Promise.resolve()),
       render() {},
-      phone: () => true,
+      // The field in the row is the desktop's; a phone renames in a sheet.
+      phone: () => false,
       toast() {},
       view: null,
       editing: null,

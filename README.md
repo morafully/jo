@@ -6,6 +6,7 @@
   <p>
     <a href="docs/usage.md">Full Usage</a> ·
     <a href="docs/design.md">Design</a> ·
+    <a href="docs/mobile.md">Phone</a> ·
     <a href="docs/persona.md">Persona</a>
   </p>
   <img src="https://img.shields.io/badge/platform-macOS-1A1A1A?style=flat-square" alt="macOS">
@@ -23,7 +24,7 @@ Using Otty directly had two problems: terminals live and die with the window, an
 ## Features
 
 - **Survives closing the window**: Every program runs inside herdr-core. Close the window or restart Jo and they keep running; after a reboot, terminals come back in their original directories and Claude / Codex / agy / TRAE / Doubao conversations resume automatically
-- **Same sessions on Mac and phone**: Open Jo in your phone's browser to get the same list and the same terminals, over Tailscale or LAN HTTPS, paired with a QR code. The phone view has an input box that works with any input method, plus common keys
+- **Same sessions on Mac and phone**: Open Jo in your phone's browser to get the same list and the same terminals, over Tailscale or LAN HTTPS, paired with a QR code. Added to the Home Screen it is an app; an agent's choices become buttons you tap from the list or the session, and there is an input box that works with any input method, plus common keys
 - **Every agent at a glance**: Each title carries a Claude / Codex / agy / TRAE / Doubao icon; the end of the row shows running, waiting for you, error, finished while you were away, resumable after restart, and queued messages. Seeing it once marks it read on every device
 - **Never miss what's waiting**: `⌘⇧U` jumps to the session waiting for you; the inbox shows what each session is doing; when you're away from the Mac, Jo sends a Feishu card if an agent needs you or finishes
 - **Message queue**: `⌘⇧M` queues a message that is sent when the agent finishes its turn, one at a time, kept across restarts
@@ -92,10 +93,16 @@ Jo only listens locally by default. To use it from a phone, pick one:
 ```sh
 jo remote tailscale   # recommended: listen on the Tailscale address only, WireGuard encrypted
 jo remote lan         # LAN HTTPS (self-signed certificate, port 7767)
+jo relay <ssh> <IP>   # off the LAN, as Persona does: a relay on your dev box, the Mac dials out
 jo pair               # show a QR code; it contains the access token, keep it private
 ```
 
-LAN mode needs the certificate installed and trusted on the phone the first time; see [Full Usage › 手机](docs/usage.md#手机) (Chinese). To be called back when you're away, run `jo notify on <feishu-email>`.
+LAN mode needs the certificate installed and trusted on the phone the first time; see [Full Usage › 手机](docs/usage.md#手机) (Chinese). Add it to the Home Screen from Safari and it runs as a full-screen app:
+- The list starts with what waits for you, and an agent's question shows its choices right there.
+- In a session, a dialog becomes a card of buttons, answered with one tap.
+- "Next", at the bottom right under your thumb, jumps to the next session waiting on you.
+
+Design notes and the comparison with Persona are in [Phone](docs/mobile.md) (Chinese). To be called back when you're away, run `jo notify on <feishu-email>`.
 
 ## FAQ
 
@@ -126,6 +133,7 @@ server/history.js   recently closed sessions, stored in core's jo.closed documen
 server/edits.js     ⌃G editing: jo edit hands the file to the window showing this terminal
 server/notify.js    Feishu notifications
 server/tls.js       LAN certificate
+server/relay.js     off-LAN relay, both ends (the dev box's and this Mac's)
 server/config.js    config
 web/                interface (xterm.js, no build step)
 mac/                Jo.app (WKWebView shell)

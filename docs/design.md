@@ -88,7 +88,8 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 | --- | --- | --- |
 | 本机（默认） | — | `127.0.0.1:7766` |
 | Tailscale | WireGuard | `jo remote tailscale`，只监听 100.x 地址 |
-| 局域网 | 自签 HTTPS（P-256，825 天，SAN 含本机 IP 和 `.local` 名） | `jo remote lan`，端口 7767；手机装一次证书 |
+| 局域网 | HTTPS：Jo 自己的根证书签发服务器证书（P-256，825 天，SAN 含本机 IP 和 `.local` 名）；Mac 换了地址只重签服务器证书，根证书不变 | `jo remote lan`，端口 7767；手机装一次根证书 |
+| 中继（照 Persona） | 手机到中继是 HTTPS（Jo 根证书签发），Mac 到中继是 TLS + 中继密钥；令牌仍由 jod 校验 | `jo relay <开发机>`：中继在开发机上，Mac 主动连出去，手机连 18767 |
 | Persona | Persona hub 的 TLS + 配对 | Persona 手机 App 选 Herdr App 引擎 |
 
 所有 API 和 WebSocket 都要令牌（常量时间比较），并拒绝跨站 Origin（防止别的网页借浏览器连本机终端）。令牌只放在 URL 片段 `#k=`（不会发到服务器日志），进浏览器后存在本地。局域网明文 HTTP 不提供：在公司网络上，明文令牌等于把 shell 交出去。
@@ -107,7 +108,7 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 | 推送、按在场决定打扰 | ✅ 飞书卡片（可选），有窗口在前台不发 |
 | 历史会话恢复 | ✅ 重启后自动 resume |
 | Agent 派 Agent | ✅ 直接用 `hc run/send/wait`（父子、草稿等待、blocked 保护都是 core 的） |
-| 审批卡 | ➖ 不做卡片：在终端里答；手机有 1/2/3/y/n/esc 键 |
+| 审批卡 | ✅ 手机：Agent 停在有选项的对话框上时，从屏幕读出问题、命令和选项，排成卡片，点一下就答；待处理里不进会话也能答。答之前再读一次屏，对话框变了就不按键。桌面仍在终端里答（见 [mobile.md](mobile.md)） |
 | 每任务一个 worktree、diff 行批注、PR/CI 回路 | ❌ 不做（需要时在终端里用 git / gh / Agent 自己做） |
 | 内置浏览器、模拟器、computer use、bot、IM 连接器、插件市场、结构化 Chat、多账号、用量面板 | ❌ 不做 |
 
@@ -119,7 +120,7 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 - agy 的会话 id 只在它持有 presence 锁时拿得到，拿不到时恢复用 `agy --continue`（按目录取最近一次）。
 - TRAE CLI 和豆包 CLI 没有 hook 接入，也不发 7501，行尾只在读屏认出对话框时显示“等你”，看不出运行中和完成。TRAE CLI Next 和豆包 CLI 拿不到会话 id，关掉后 `⇧⌘T` / `⌘Y` 只能当普通 shell 找回（原目录和屏幕文字），不续接对话；重启后按目录续接最近一次，同一目录开过几个会话时可能接错。这两个只在没登录时看过，登录后的标题、对话框和续接都还没在真实会话里验证。
 - 远程机器（`hc machine add`）的终端会出现在列表里（组名前带机器名），但没测过。
-- 手机端是网页，没有原生推送；离开时的提醒走飞书。
+- 手机端是网页（可以加到主屏幕），没有原生推送；离开时的提醒走飞书。选项卡片只认 Claude、Codex 这类编号或带 `❯` 标记的单选列表；多选（☐）和认不出的对话框仍用键行回答。
 - iOS Safari 不认 `halt`：手机上列表行和顶栏标题里的【】改用 span 加 -0.5em 边距收掉空的半边，量下来和桌面 `halt` 的结果一致；其他地方的标题在手机上不出现。iOS 没有 ⏺ 的文字字形，页面在写进终端前把它换成同形的 ●。
 - Claude 全屏模式在读鼠标：点在链接上的普通点击不再传给它（否则它会自己用默认浏览器打开），所以没法从链接上开始拖选，按住 ⌥ 拖仍能选。
 - ⌘K 只清这一屏；切换会话再回来，core 的历史会重新铺上。
