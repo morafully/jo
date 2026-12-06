@@ -40,7 +40,8 @@ export const L = {
   order: 'jo.order', // sort key inside the group, set by a move or a fork; else -created
   unread: 'jo.unread', // "1": marked unread by hand, until someone looks
   prefix: 'jo.prefix', // Otty's tab prefix, shown as "<prefix>: <title>"
-  mark: 'jo.mark', // a mark set by hand, "processing" or "failed", until cleared
+  mark: 'jo.mark', // a mark set by hand, "processing" or "failed", until cleared or the agent's state changes after it
+  marked: 'jo.marked', // ms when that mark was set
   cleared: 'jo.cleared', // ms when 清除徽章 put the agent's own state away, until news after it
 };
 
@@ -144,6 +145,9 @@ export function view(term, side = {}) {
   // state Jo saw (track keeps stateAt).
   const clearedAt = number(labels[L.cleared]);
   const newsAt = Math.max(hooked ? hook.at : 0, term.status?.state === state ? term.status_ms || 0 : 0, side.stateAt || 0);
+  // A hand mark gives way to a change of the agent's state after it: one Jo saw, or a turn's end, question or
+  // failure with its own time. Another tool call in the same state is no change; a mark with no time is older.
+  const markShown = MARKS.has(labels[L.mark]) && Math.max(side.stateAt || 0, attentionAt) <= (number(labels[L.marked]) ?? 0);
   const resume = decodeResume(labels[L.resume]);
   // Lines waiting for the agent's turn to end (server/queue.js): a JSON array of strings in `jo.queue`.
   let queue = [];
@@ -184,7 +188,7 @@ export function view(term, side = {}) {
     // travels with the prompt.
     hasSession: Boolean(live && sessionIdOf(term, agent, hook)),
     unread: Boolean(state && ATTENTION.has(state) && attentionAt > seen) || labels[L.unread] === '1',
-    mark: MARKS.has(labels[L.mark]) ? labels[L.mark] : null,
+    mark: markShown ? labels[L.mark] : null,
     cleared: Boolean(state) && clearedAt !== null && newsAt <= clearedAt,
     order: number(labels[L.order]),
     attentionAt,

@@ -34,6 +34,19 @@ test('a mark set by hand is processing or failed, nothing else', () => {
   assert.equal(view(term()).mark, null);
 });
 
+test('a hand mark holds until the agent changes state after it, and the later one has the say', () => {
+  // Marked at 2000.
+  const marked = (rec, labels = { [L.marked]: '2000' }) => hooked(rec, { labels: { [L.hook]: hookRec(rec), [L.mark]: 'processing', ...labels } });
+  // The turn ended at 1000, before the mark: the mark shows. More tool calls in the same state are no change.
+  assert.equal(view(marked({ state: 'done' }), { attentionAt: 1000 }).mark, 'processing');
+  assert.equal(view(marked({ state: 'working', at: 3000 }), { stateAt: 1000 }).mark, 'processing');
+  // The turn ended, or Jo saw the state change, at 3000: the agent's state shows.
+  assert.equal(view(marked({ state: 'done', at: 3000 }), { attentionAt: 3000 }).mark, null);
+  assert.equal(view(marked({ state: 'working', at: 3000 }), { stateAt: 3000 }).mark, null);
+  // A mark with no time of its own is older than any change.
+  assert.equal(view(marked({ state: 'done' }, {}), { attentionAt: 1000 }).mark, null);
+});
+
 test('which AI shows as a tag only while it runs', () => {
   assert.equal(view(term({ foreground: claudeFg, status: { app: 'claude-code', state: 'working' } })).agentLabel, 'Claude');
   assert.equal(view(term({ foreground: zshFg, status: { app: 'claude-code', state: 'done' } })).agentLabel, null);

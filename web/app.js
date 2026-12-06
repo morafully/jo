@@ -321,16 +321,15 @@ function indicator(node, s) {
   const state = s.cleared ? null : s.state;
   if (s.recovering) cls = 'recovering';
   else if (s.resumable) cls = autoResume ? 'recovering' : 'resume';
-  // Marked by hand (标记标签页): it stays until cleared, under only a question waiting for you or a turn that
-  // ended while you were away.
-  else if (s.mark && state !== 'blocked' && !s.unread) cls = s.mark === 'failed' ? 'error' : 'working';
+  // Marked by hand (标记标签页): it stays until cleared, under only a question waiting for you.
+  else if (s.mark && state !== 'blocked') cls = s.mark === 'failed' ? 'error' : 'working';
   else if (state === 'working') cls = 'working';
   else if (state === 'blocked') cls = 'blocked';
   // Done or failed while you were away, or marked unread by hand.
   else if (s.unread) cls = s.state === 'error' ? 'error' : 'done';
   const want = 'ind' + (cls ? ' ' + cls : '') + (cls === 'working' && s.bg ? ' bg' : '');
   if (node.className !== want) node.className = want;
-  const marked = s.mark && !s.unread && cls !== 'blocked' && cls !== 'resume' && cls !== 'recovering';
+  const marked = s.mark && cls !== 'blocked' && cls !== 'resume' && cls !== 'recovering';
   const tip = marked ? (s.mark === 'failed' ? '标为失败' : '标为处理中') : { working: '运行中', blocked: s.msg || '需要你', done: '完成了，还没看', error: s.msg || '出错了', resume: '点这里恢复上次的会话', recovering: '恢复中' }[cls] || '';
   node.title = tip;
   node.textContent = cls === 'resume' ? '↻' : '';
