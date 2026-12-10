@@ -5,6 +5,7 @@ import { Unicode11Addon } from '/vendor/addon-unicode11.mjs';
 import { SearchAddon } from '/vendor/addon-search.mjs';
 import { TAIL, urlsAt, pathsAt, spacedPathsAt, longestFirst, resolvePath, droppedImages } from '/links.js';
 import { askOf, askKey, answerKeys } from '/ask.js';
+import { openChat } from '/chat.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
@@ -33,7 +34,9 @@ const native = (m) => mac && mac.postMessage(m);
 if (mac) document.documentElement.classList.add('app-mac');
 // A touch screen, not a narrow window: a narrow Mac window stays two columns, as Otty's does.
 const phone = () => matchMedia('(max-width: 720px) and (pointer: coarse)').matches;
-const wsBase = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
+// The iPhone app (ios/) carries this page itself and says which jod it talks to; a browser gets the page from jod.
+const server = window.joServer || '';
+const wsBase = server ? server.replace(/^http/, 'ws') : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
 const enc = new TextEncoder();
 
 // The token arrives once in the URL fragment (#k=…, never sent to a server) and stays in this browser.
@@ -80,13 +83,13 @@ async function api(path, body) {
     opt.body = JSON.stringify(body);
     opt.headers['content-type'] = 'application/json';
   }
-  const res = await fetch(path, opt);
+  const res = await fetch(server + path, opt);
   if (res.status === 401) {
     showLogin();
     throw new Error('令牌不对');
   }
   const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || res.statusText);
+  if (!res.ok) throw Object.assign(new Error(j.error || res.statusText), { status: res.status });
   return j;
 }
 
@@ -99,10 +102,13 @@ function connectState() {
     swsDelay = 500;
     linkUp(true);
     reportView();
+    if (chat && !chat.off) chat.view.resume();
   };
   sws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.t === 'sessions') {
+    if (m.t === 'chat' || m.t === 'chat-steps') {
+      if (chat?.id === m.id) chat.view.receive(m);
+    } else if (m.t === 'sessions') {
       sessions = m.list;
       dividers = m.dividers || [];
       names = new Map((m.names || []).map((n) => [n.group, n.name]));
@@ -417,8 +423,48 @@ function paintBar() {
   sub.replaceChildren(mark, el('span', null, line));
   const others = pendingList().filter((x) => x.id !== current).length;
   $('#btn-next').textContent = others ? `下一个 ${others}` : '';
+  paintChat();
   paintToBottom();
 }
+
+// Claude and Codex read as a conversation on a phone (chat.js), over their terminal, which stays attached for the
+// composer and its keys; ⋯ › 看终端 shows the screen instead.
+const CHAT = new Set(['claude', 'codex']);
+const termOnly = new Set(store.get('termOnly', []));
+let chat = null; // {id, view, off}: the conversation over the terminal; off once the server has none for it
+function paintChat() {
+  const s = sessions.find((x) => x.id === current);
+  const want = Boolean(s && document.body.classList.contains('show-term') && CHAT.has(s.agent) && !termOnly.has(s.id));
+  if (chat && (!want || chat.id !== s.id)) {
+    chat.view.close();
+    chat = null;
+  }
+  if (want && !chat) {
+    const c = (chat = { id: s.id, off: false });
+    // Over the state socket, which is up already: opening a conversation costs no new connection through the relay.
+    const send = (m) => sws?.readyState === 1 && sws.send(JSON.stringify(m));
+    c.view = openChat($('#chat'), { id: s.id, send, none: () => ((c.off = true), c.view.close(), paintChat()) });
+    c.view.resume();
+  }
+  const on = Boolean(chat && !chat.off);
+  document.body.classList.toggle('chat', on);
+  $('#chat').hidden = !on;
+  if (on) chat.view.status(s.state === 'working' ? (s.tool ? `正在用 ${s.tool}` : '正在想…') : null);
+}
+function viewAs(id) {
+  if (!termOnly.delete(id)) termOnly.add(id);
+  store.set('termOnly', [...termOnly]);
+  paintChat();
+  paintToBottom();
+}
+// A tap on the conversation puts the keyboard away, as in a chat; a selection in it stays.
+$('#chat').addEventListener('click', () => getSelection().isCollapsed && say.blur());
+// Over the terminal exactly: the composer and the keyboard move its bottom.
+new ResizeObserver(() => {
+  const t = $('#term');
+  $('#chat').style.top = `${t.offsetTop}px`;
+  $('#chat').style.height = `${t.offsetHeight}px`;
+}).observe($('#term'));
 
 /* ── list: dividers, menus, order, hover ─────────── */
 // A line in a project's group, as Otty's tab dividers: what is in progress above, what is done below. Words
@@ -2171,6 +2217,8 @@ $('#phone-close').onclick = () => ($('#phone-dlg').hidden = true);
 
 /* ── login ───────────────────────────────────────── */
 function showLogin() {
+  // The app pairs on its own screen, where a new code also says which jod.
+  if (server) return window.webkit?.messageHandlers?.joPair?.postMessage('');
   $('#login-dlg').hidden = false;
   $('#login-token').focus();
 }
@@ -2338,7 +2386,7 @@ if (history.state?.joTerm) history.replaceState(null, '');
 $('#btn-back').onclick = back;
 $('#btn-next').onclick = () => jump();
 $('#btn-more').onclick = () => current && phoneMenu(current, true);
-if (navigator.standalone) {
+if (navigator.standalone || server) {
   const main = $('#main');
   let from = null;
   main.addEventListener('touchstart', (e) => {
@@ -2369,22 +2417,98 @@ if (navigator.standalone) {
 
 // The list's own title line: Jo, how many sessions and how many run, or what keeps it from reaching them.
 let linked = true;
+let away = false; // the relay answers for a Mac that is not linked to it: asleep, or its lid closed
 let linkTimer = null;
+// Only the relay (server/relay.js) answers 503, and only for that.
+const macAway = () => fetch(server + '/', { method: 'HEAD', cache: 'no-store' }).then((r) => r.status === 503, () => false);
 function linkUp(up) {
   clearTimeout(linkTimer);
-  // A blink of the socket says nothing; only one that stays down for a moment is shown.
-  if (up) (linked = true), phone() && paintPhone();
-  else linkTimer = setTimeout(() => ((linked = false), phone() && paintPhone()), 1500);
+  linkTimer = null;
+  // A blink of the socket says nothing; only one that stays down for a moment is shown, with why when the relay knows.
+  if (up) (linked = true), (away = false), phone() && paintPhone();
+  else {
+    const t = (linkTimer = setTimeout(async () => {
+      const a = await macAway();
+      if (linkTimer !== t) return;
+      (linked = false), (away = a);
+      phone() && paintPhone();
+    }, 1500));
+  }
 }
 function paintPhone() {
   const sub = $('#pt-sub');
   const running = sessions.filter((x) => x.state === 'working' && !x.cleared).length;
-  const [cls, text] = !linked ? ['warn', '连接中…'] : !coreUp ? ['down', '终端服务未连接'] : ['', sessions.length ? `${sessions.length} 个会话` + (running ? ` · ${running} 个在跑` : '') : ''];
+  const [cls, text] = !linked ? ['warn', away ? 'Mac 已合盖或睡眠' : '连接中…'] : !coreUp ? ['down', '终端服务未连接'] : ['', sessions.length ? `${sessions.length} 个会话` + (running ? ` · ${running} 个在跑` : '') : ''];
   sub.className = cls;
   sub.textContent = text;
+  paintMachine(text);
   paintSend();
   askSoon();
 }
+// In the iPhone app holding several machines (ios/), this page is one of them: its name stands where Jo's does, and a
+// tap on it lists them all with what each one's page last said, to switch; a dot when another has someone waiting.
+// Each page tells the app how its machine is and what its rows show; every page lists the others' under its own.
+const machine = window.joMachine || null;
+let fleet = []; // [{name, text, pending, sessions}] from the app, one for each machine's page
+let told = '';
+window.joFleet = (f) => ((fleet = f), phone() && paintPhone());
+// Another machine's row, tapped there: this page opens it.
+window.joOpen = (id) => sessions.some((s) => s.id === id) && select(id);
+const briefDot = el('span');
+function brief(s) {
+  indicator(briefDot, s);
+  const [cls, sub] = subOf(s);
+  return { id: s.id, title: s.title, agent: s.agent || null, group: groupLabel(s.group), sub, cls, ind: briefDot.className };
+}
+function paintMachine(text) {
+  if (!machine) return;
+  const pending = pendingList().length;
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  const me = JSON.stringify({ text, pending, sessions: order.map((id) => byId.get(id)).filter(Boolean).map(brief) });
+  if (me !== told) (told = me), window.webkit?.messageHandlers?.joStatus?.postMessage(me);
+  paintOthers();
+  const b = $('#ptop .pt-name b');
+  b.textContent = machine;
+  b.classList.toggle('more', fleet.length > 1);
+  b.classList.toggle('dot', fleet.some((m) => m.name !== machine && m.pending));
+}
+// The other machines' sessions under this machine's, as Persona's app lists every machine's: a group for each, named
+// for the machine and saying how it is, its rows as that machine's page shows them; a tap opens one there.
+function paintOthers() {
+  const list = $('#list');
+  let box = list.querySelector(':scope > .others');
+  const others = fleet.filter((m) => m.name !== machine);
+  if (!others.length) return void box?.remove();
+  if (!box) box = el('div', 'others');
+  if (list.lastElementChild !== box) list.append(box);
+  const key = JSON.stringify(others);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(
+    ...others.map((m) => {
+      const g = el('div', 'group machine');
+      const head = el('div', 'ghead');
+      head.append(el('span', 'gname', m.name), el('span', 'gstate', [m.text, m.pending ? `${m.pending} 个待处理` : ''].filter(Boolean).join(' · ')));
+      g.append(head);
+      for (const r of m.sessions || []) {
+        const row = el('div', 'row');
+        row.append(el('span', 'child'), el('span', 'title'), el('span', 'tagslot'), el('span', 'gap'), el('span', 'meta'), el('span', r.ind));
+        row.append(el('span', 'sub' + (r.cls ? ' ' + r.cls : ''), [r.group, r.sub].filter(Boolean).join(' · ')));
+        setTitle(row.querySelector('.title'), r.title);
+        tag(row.querySelector('.tagslot'), r);
+        row.onclick = () => window.webkit?.messageHandlers?.joSwitch?.postMessage({ name: m.name, open: r.id });
+        g.append(row);
+      }
+      return g;
+    }),
+  );
+}
+$('#ptop .pt-name b').onclick = () =>
+  fleet.length > 1 &&
+  actionSheet(
+    fleet.map((m) => [[m.name, m.text, m.pending ? `${m.pending} 个待处理` : ''].filter(Boolean).join(' · '), () => window.webkit?.messageHandlers?.joSwitch?.postMessage(m.name), { checked: m.name === machine }]),
+    '切换机器',
+  );
 $('#ft-find').onclick = () => openSwitch();
 $('#pt-more').onclick = () =>
   actionSheet([
@@ -2412,6 +2536,9 @@ function pollSubs() {
       waiting.length ? api('/api/ask', { ids: waiting }).then((r) => r.asks || {}, () => ({})) : {},
     ]);
     for (const [id, c] of Object.entries(got)) inboxLines.set(id, c);
+    // What the next launch shows before the network answers (start).
+    store.set('state', { sessions, dividers, names: [...names].map(([group, name]) => ({ group, name })), core: coreUp, autoResume, home });
+    store.set('lines', Object.fromEntries(sessions.map((s) => [s.id, inboxLines.get(s.id)]).filter(([, c]) => c)));
     listAsks.clear();
     for (const [id, a] of Object.entries(asks)) if (a) listAsks.set(id, a);
     render();
@@ -2616,7 +2743,9 @@ function phoneMenu(id, onPage = false) {
   const items = [
     ['重命名…', () => rename(id)],
     ...(s.agent ? [[s.queue?.length ? `排队的消息（${s.queue.length}）…` : '排队一句话…', () => openQueue(id)]] : []),
-    ...(onPage ? [['选择文字…', () => textSheet()], fontStepper()] : []),
+    ...(onPage && CHAT.has(s.agent) ? [[termOnly.has(id) ? '看对话' : '看终端', () => viewAs(id)]] : []),
+    ...(onPage && !document.body.classList.contains('chat') ? [['选择文字…', () => textSheet()]] : []),
+    ...(onPage ? [fontStepper()] : []),
     '-',
     s.unread || (s.state && !s.cleared && s.state !== 'idle') ? ['清除徽章', mark('')] : ['标为未读', () => api('/api/unseen', { id }).catch(toast)],
     ['分叉会话', () => fork(id), { disabled: !s.hasSession }],
@@ -2854,7 +2983,7 @@ function paintToBottom() {
   const n = $('#btn-next');
   const a = $('#askp');
   const t = view?.term;
-  const up = phone() && t && t.buffer.active.viewportY < t.buffer.active.baseY - 1;
+  const up = phone() && t && !document.body.classList.contains('chat') && t.buffer.active.viewportY < t.buffer.active.baseY - 1;
   b.hidden = !up;
   if (!phone()) return;
   const comp = $('#composer').offsetHeight;
@@ -3025,8 +3154,27 @@ function claimSize(e) {
 for (const type of ['pointermove', 'pointerdown', 'wheel']) addEventListener(type, claimSize, { capture: true, passive: true });
 
 /* ── start ───────────────────────────────────────── */
+// What /api/state says, as the page holds it.
+function takeState(st) {
+  sessions = st.sessions;
+  dividers = st.dividers || [];
+  names = new Map((st.names || []).map((n) => [n.group, n.name]));
+  coreUp = st.core;
+  autoResume = st.autoResume;
+  home = st.home || '';
+}
+
 async function start() {
   if (!token) return showLogin();
+  linkUp(false);
+  // A phone shows the list it had at once, under 连接中…, while the newest comes through the relay (Persona's app
+  // does the same); and it asks for the list and its live channel together, each a connection's wait there.
+  if (phone() && !sessions.length && store.get('state', null)) {
+    takeState(store.get('state', null));
+    for (const [id, c] of Object.entries(store.get('lines', {}))) inboxLines.set(id, c);
+    onSessions();
+  }
+  if (!sws) connectState();
   // xterm measures the cell once, at weight 400 whatever weight it draws in; measuring a fallback font (PingFang's
   // wide W) gives the program too few columns. A glyph drawn before its face loads stays in the atlas in the
   // fallback font, so the italic one (Claude's recap) loads here too.
@@ -3034,17 +3182,12 @@ async function start() {
   await Promise.all(faces.map((f) => document.fonts.load(f, f.includes('CJK') ? '中' : 'W'))).catch(() => {});
   try {
     const st = await api('/api/state');
-    sessions = st.sessions;
-    dividers = st.dividers || [];
-    names = new Map((st.names || []).map((n) => [n.group, n.name]));
-    coreUp = st.core;
-    autoResume = st.autoResume;
-    home = st.home || '';
+    takeState(st);
     onSessions();
     pollSubs();
-  } catch {
-    return;
+  } catch (e) {
+    // jod out of reach (the app opens before the network, or the Mac sleeps): 连接中… stays up, and it tries again.
+    if (e instanceof TypeError || e.status === 503) setTimeout(start, (swsDelay = Math.min(swsDelay * 2, 8000)));
   }
-  connectState();
 }
 start();

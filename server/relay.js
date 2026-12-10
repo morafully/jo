@@ -4,7 +4,7 @@
 // with a certificate from Jo's root, so a phone that trusts Jo already trusts it.
 //
 // The relay is this file alone, with no packages: `node relay.js <dir>`, <dir> holding cert.pem, key.pem and
-// relay.json ({ port, key }). Phones use `port`, the Mac links on `port + 1`. The Mac keeps one control connection
+// relay.json ({ port, key, local? }). Phones use `port`, the Mac links on `port + 1`. The Mac keeps one control connection
 // ("LINK <key>"); for each phone the relay writes "OPEN <id>" on it, and the Mac answers with a connection of its
 // own ("PIPE <key> <id>") that it joins to jod.
 import fs from 'node:fs';
@@ -35,6 +35,29 @@ function firstLine(sock, fn) {
   sock.on('data', read);
 }
 
+// What a phone gets while no Mac is linked (asleep, lid closed, off the network): an answer from the relay itself,
+// 503, so the page can say the Mac is away rather than that the network is. The app's page reads it across origins.
+const APP = 'jo://app';
+function away(sock) {
+  let head = '';
+  const answer = () => {
+    const origin = /^origin:[ \t]*(\S+)/im.exec(head)?.[1];
+    const cors = origin === APP ? `access-control-allow-origin: ${APP}\r\naccess-control-allow-headers: authorization, content-type\r\naccess-control-allow-methods: GET, POST\r\n` : '';
+    const body = head.startsWith('OPTIONS') ? '' : JSON.stringify({ error: 'Mac 已合盖或睡眠', kind: 'mac_offline' });
+    const status = body ? '503 Service Unavailable' : '204 No Content';
+    sock.end(`HTTP/1.1 ${status}\r\n${cors}content-type: application/json\r\ncache-control: no-store\r\ncontent-length: ${Buffer.byteLength(body)}\r\nconnection: close\r\n\r\n${body}`);
+  };
+  sock.setEncoding('latin1');
+  sock.on('data', (d) => {
+    head += d;
+    if (!head.includes('\r\n\r\n') && head.length <= 16384) return;
+    sock.removeAllListeners('data');
+    answer();
+  });
+  sock.resume();
+  setTimeout(() => sock.destroy(), 5000).unref();
+}
+
 function join(a, b) {
   a.pipe(b);
   b.pipe(a);
@@ -44,20 +67,24 @@ function join(a, b) {
   b.resume();
 }
 
-export function serve(dir, log = console.log) {
+// `silent`: how long the Mac may say nothing (it pings every 20 s) before it counts as gone. A Mac that sleeps does not
+// close its connections; it stops answering.
+export function serve(dir, log = console.log, { silent = 45_000 } = {}) {
   const conf = JSON.parse(fs.readFileSync(path.join(dir, 'relay.json'), 'utf8'));
   const creds = { key: fs.readFileSync(path.join(dir, 'key.pem')), cert: fs.readFileSync(path.join(dir, 'cert.pem')) };
   let control = null;
   const waiting = new Map(); // id → a phone's connection, held until the Mac's pipe for it comes
+  const pipes = new Set(); // the Mac's ends of the phones' connections, cut with it so the phones learn at once
   const phones = tls.createServer(creds, (sock) => {
     sock.on('error', () => {});
-    if (!control) return sock.destroy();
-    const id = crypto.randomBytes(9).toString('base64url');
     sock.pause();
+    if (!control) return away(sock);
+    const id = crypto.randomBytes(9).toString('base64url');
     waiting.set(id, sock);
-    setTimeout(() => waiting.delete(id) && sock.destroy(), 10_000);
+    setTimeout(() => waiting.delete(id) && away(sock), 10_000);
     control.write(`OPEN ${id}\n`);
   });
+  const quiet = setInterval(() => control && Date.now() - control.heard > silent && control.destroy(), Math.min(5000, silent / 3));
   const links = tls.createServer(creds, (sock) => {
     sock.on('error', () => {});
     sock.setKeepAlive(true, 15_000);
@@ -67,21 +94,41 @@ export function serve(dir, log = console.log) {
       if (verb === 'PIPE') {
         const phone = waiting.get(id);
         waiting.delete(id);
-        return phone ? join(phone, sock) : sock.destroy();
+        if (!phone) return sock.destroy();
+        pipes.add(sock);
+        sock.on('close', () => pipes.delete(sock));
+        return join(phone, sock);
       }
       if (verb !== 'LINK') return sock.destroy();
       control?.destroy();
       control = sock;
+      sock.heard = Date.now();
       log('relay: Mac linked from', sock.remoteAddress);
-      sock.on('close', () => control === sock && ((control = null), log('relay: Mac gone')));
+      sock.on('close', () => {
+        if (control !== sock) return;
+        control = null;
+        for (const p of pipes) p.destroy();
+        log('relay: Mac gone');
+      });
       sock.setEncoding('utf8');
-      sock.on('data', (d) => d.includes('PING') && sock.write('PONG\n'));
+      sock.on('data', (d) => ((sock.heard = Date.now()), d.includes('PING') && sock.write('PONG\n')));
       sock.resume();
     });
   });
-  phones.listen(conf.port, () => log(`relay: phones on ${conf.port}, the Mac on ${conf.port + 1}`));
+  // Jo on this machine too (jo box), with its own herdr-core: phones on `local.port` reach its jod here directly, under
+  // the same certificate. It needs no Mac, so it stays up while the Mac sleeps.
+  const box =
+    conf.local &&
+    tls.createServer(creds, (sock) => {
+      sock.on('error', () => {});
+      const jod = net.connect(conf.local.to, '127.0.0.1');
+      jod.on('error', () => sock.destroy());
+      join(sock, jod);
+    });
+  phones.listen(conf.port, () => log(`relay: phones on ${conf.port}, the Mac on ${conf.port + 1}` + (box ? `, this machine on ${conf.local.port}` : '')));
   links.listen(conf.port + 1);
-  return () => (phones.close(), links.close(), control?.destroy());
+  box?.listen(conf.local.port);
+  return () => (clearInterval(quiet), phones.close(), links.close(), box?.close(), control?.destroy());
 }
 
 // This Mac's end: keeps the control connection up, and joins every phone the relay announces to jod's port. Company

@@ -21,11 +21,12 @@ import { resumeLine } from './agents.js';
 import { loadConfig, claudeDirs, startCore, lanAddresses } from './config.js';
 import { ensureCert, CERT } from './tls.js';
 import { link } from './relay.js';
+import { ChatFeed } from './chat.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = path.join(ROOT, 'web');
 const NM = path.join(ROOT, 'node_modules');
-const VENDOR = {
+export const VENDOR = {
   'xterm.mjs': '@xterm/xterm/lib/xterm.mjs',
   'xterm.css': '@xterm/xterm/css/xterm.css',
   'addon-fit.mjs': '@xterm/addon-fit/lib/addon-fit.mjs',
@@ -58,6 +59,8 @@ const DISPLAY = { bg: '#fbfaf6', fg: '#1d1c1a', cursor: '#1d1c1a' };
 const closed = [];
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
+// The iPhone app (ios/) carries the page itself, so its requests come from this origin and cross over to jod.
+const APP_ORIGIN = 'jo://app';
 
 export async function main() {
   const config = loadConfig();
@@ -82,7 +85,7 @@ export async function main() {
   const edits = new Edits();
   const history = new History({ hc, sessions, config, log });
 
-  const handler = (req, res) => route(req, res, { config, hc, sessions, remote, queue, awake, edits, history }).catch((e) => {
+  const handler = (req, res) => cors(req, res) || route(req, res, { config, hc, sessions, remote, queue, awake, edits, history }).catch((e) => {
     log('http', req.method, req.url, e.message);
     if (!res.headersSent) json(res, 500, { error: e.message, kind: e.kind });
   });
@@ -139,20 +142,22 @@ function remoteListen(config) {
   return { host: config.bind, port: config.port + 1, tls: true };
 }
 
+// The relay first: it is there wherever the phone is (with the company VPN), as Persona's hub is; the Mac's own
+// addresses change with its network. The QR code, the app's pairing and the reminder cards take the first.
 function remoteUrls(config) {
   const relay = config.relay?.host ? [{ label: '中继', url: `https://${config.relay.host}:${config.relay.port}` }] : [];
   const where = remoteListen(config);
   if (!where) return relay;
   const scheme = where.tls ? 'https' : 'http';
-  if (where.host !== '::') return [{ label: config.bind, url: `${scheme}://${where.host}:${where.port}` }, ...relay];
+  if (where.host !== '::') return [...relay, { label: config.bind, url: `${scheme}://${where.host}:${where.port}` }];
   let host = os.hostname();
   try {
     host = execFileSync('scutil', ['--get', 'LocalHostName'], { encoding: 'utf8' }).trim() + '.local';
   } catch {}
   return [
+    ...relay,
     ...lanAddresses().map((a) => ({ label: a.name, url: `${scheme}://${a.address}:${where.port}` })),
     { label: 'Bonjour', url: `${scheme}://${host}:${where.port}` },
-    ...relay,
   ];
 }
 
@@ -163,14 +168,24 @@ function authed(config, token) {
 }
 
 // Browsers send Origin on cross-site requests; a page on another site must not drive the terminals.
-function originOk(req) {
+export function originOk(req) {
   const o = req.headers.origin;
-  if (!o) return true;
+  if (!o || o === APP_ORIGIN) return true;
   try {
     return new URL(o).host === req.headers.host;
   } catch {
     return false;
   }
+}
+
+// The app's page may read what jod answers; its preflight (the token goes in a header) is answered here, true when done.
+export function cors(req, res) {
+  if (req.headers.origin !== APP_ORIGIN) return false;
+  res.setHeader('access-control-allow-origin', APP_ORIGIN);
+  if (req.method !== 'OPTIONS') return false;
+  res.writeHead(204, { 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST', 'access-control-max-age': '86400' });
+  res.end();
+  return true;
 }
 
 function json(res, code, body) {
@@ -454,6 +469,8 @@ function stateSocket(ws, sessions, edits) {
   sessions.on('core', onCore);
   edits.on('change', onEdits);
   const ping = setInterval(() => ws.readyState === 1 && ws.ping(), 25000);
+  // A phone's conversation view (server/chat.js) rides this socket: opening a session costs no new connection.
+  const chat = new ChatFeed(send, sessions);
   ws.on('message', (data) => {
     let m;
     try {
@@ -462,9 +479,13 @@ function stateSocket(ws, sessions, edits) {
       return;
     }
     if (m.t === 'view') sessions.setViewer(ws, m.id || null, Boolean(m.active));
+    else if (m.t === 'chat' && !m.id) chat.close();
+    else if (m.t === 'chat') m.before !== undefined ? chat.older(m.id, m.before, m.n) : chat.open(m.id, m.n);
+    else if (m.t === 'chat-steps') chat.steps(m.id, m.at, m.end);
   });
   ws.on('close', () => {
     clearInterval(ping);
+    chat.close();
     sessions.off('change', onChange);
     sessions.off('core', onCore);
     edits.off('change', onEdits);

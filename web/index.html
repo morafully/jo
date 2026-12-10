@@ -49,6 +49,7 @@
       <button class="ph" id="btn-more" aria-label="更多"><svg viewBox="0 0 20 20"><circle cx="4.5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15.5" cy="10" r="1.3"/></svg></button>
     </header>
     <div id="term"></div>
+    <div class="ph" id="chat" hidden></div>
     <div id="find" hidden>
       <input id="find-text" placeholder="查找" spellcheck="false" autocomplete="off" autocapitalize="off">
       <span id="find-count"></span>
@@ -63,11 +64,15 @@
     <button class="ph" id="tobottom" aria-label="回到底部" hidden><svg viewBox="0 0 20 20"><path d="M10 4v11M5.5 10.5L10 15l4.5-4.5"/></svg></button>
     <div class="ph" id="askp" hidden></div>
     <div id="composer">
+      <div class="ph" id="qlist" hidden></div>
       <div id="keys"></div>
+      <div class="ph" id="say-pics" hidden></div>
       <div id="say">
+        <button class="ph" id="say-add" type="button" aria-label="添加图片"></button>
         <textarea id="say-text" rows="1" placeholder="发给终端（回车换行，点发送提交）" enterkeyhint="enter" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
         <button id="say-send" aria-label="发送">发送</button>
       </div>
+      <div class="ph" id="say-bar"></div>
       <input type="file" id="say-file" accept="image/*" hidden>
     </div>
   </main>

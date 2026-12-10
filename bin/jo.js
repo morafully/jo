@@ -16,6 +16,7 @@ const PLIST = path.join(os.homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist
 const LOG_DIR = path.join(os.homedir(), 'Library', 'Logs', 'jo');
 // The Mac app is named Jo; the command, service and settings keep the project's name.
 const APP = path.join(os.homedir(), 'Applications', 'Jo.app');
+const BOX_PORT = 17766; // jod on the dev box (jo box), on its own loopback
 const uid = process.getuid();
 
 const HELP = `jo — 自用 AI 终端（herdr-core 持有终端，桌面和手机看同一批会话）
@@ -29,6 +30,8 @@ const HELP = `jo — 自用 AI 终端（herdr-core 持有终端，桌面和手�
   jo pair                手机扫码打开（需先 jo remote …）
   jo remote local|tailscale|lan   远程访问：只本机 / 经 Tailscale / 局域网 HTTPS
   jo relay <ssh 目标> <IP> | off  外网：照 Persona 的做法，经开发机上的中继（Mac 主动连出去）
+  jo box <ssh 目标> [名字]     开发机当第二台机器：装上 herdr-core 和 Jo，经中继的下一个端口直连，Mac 睡着也能用
+  jo app [设备 UDID]          iPhone App：构建并装到插着线的 iPhone，界面在 App 里（免费 Apple ID 签的 7 天后再跑一次）
   jo notify on <邮箱> | off | test   离开时用飞书卡片叫你
   jo install             装后台服务（登录自启）、Mac App、jo 命令和 Agent hook
   jo uninstall           卸掉后台服务和 Jo 的 Agent hook（终端都在 herdr-core 里，不受影响）
@@ -312,7 +315,9 @@ async function main(argv) {
       fs.appendFileSync(path.join(dir, 'cert.pem'), fs.readFileSync(CERT));
       const port = saved.relay?.port || 18767;
       const key = crypto.randomBytes(24).toString('base64url');
-      fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ port, key }), { mode: 0o600 });
+      // Jo on the dev box (jo box) keeps its way in.
+      const local = saved.box ? { port: saved.box.port, to: BOX_PORT } : undefined;
+      fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ port, key, local }), { mode: 0o600 });
       fs.copyFileSync(path.join(ROOT, 'server', 'relay.js'), path.join(dir, 'relay.js'));
       fs.writeFileSync(path.join(dir, 'jo-relay.service'), [
         '[Unit]', 'Description=Jo relay', '', '[Service]', 'ExecStart=/usr/bin/env node %h/.jo-relay/relay.js %h/.jo-relay',
@@ -326,6 +331,94 @@ async function main(argv) {
       saveConfig({ ...saved, relay: { host: ip, port, key } });
       if (await up(cfg)) restart(cfg);
       console.log(`中继：https://${ip}:${port}（手机在公司网络或 VPN 下打开）。jo pair 出二维码`);
+      return;
+    }
+    case 'box': {
+      // The dev box as a second machine, as Persona runs a node there: herdr-core and jod of its own, reached through
+      // the relay on the port after the Mac's, under the same certificate. It needs no Mac, so it works while the Mac
+      // sleeps. Its token is its own: the dev box is shared, and its files must not open this Mac's terminals.
+      const saved = savedConfig();
+      if (!saved.relay?.host) throw new Error('先 jo relay <ssh 目标> <IP>');
+      const [target, name = '开发机'] = rest;
+      if (!target) throw new Error('用法：jo box <ssh 目标> [名字]');
+      const ssh = (cmd, input) => execFileSync('ssh', ['-o', 'BatchMode=yes', target, cmd], { input, stdio: [input ? 'pipe' : 'ignore', 'pipe', 'inherit'], encoding: input ? undefined : 'utf8' });
+      // herdr-core there, put by herdr itself (its Linux build), running after logout. This Mac's core forgets it again:
+      // its terminals would show twice on the phone, and on the Mac's own list.
+      if (!ssh('test -x ~/.local/bin/hc && echo yes || true').includes('yes')) {
+        execFileSync('hc', ['machine', 'add', target, '--install', '--name', 'jo-box'], { stdio: 'inherit' });
+        execFileSync('hc', ['machine', 'rm', 'jo-box'], { stdio: 'ignore' });
+      }
+      const home = ssh('echo $HOME').trim();
+      const files = execFileSync('tar', ['--no-mac-metadata', '-czf', '-', '-C', ROOT, 'bin', 'server', 'web', 'package.json', 'node_modules'], { env: { ...process.env, COPYFILE_DISABLE: '1' }, maxBuffer: 1 << 30 });
+      ssh('cd ~ && rm -rf .jo-box/bin .jo-box/server .jo-box/web .jo-box/node_modules && mkdir -p .jo-box/config && tar -xzf - -C .jo-box', files);
+      const token = saved.box?.token || crypto.randomBytes(24).toString('base64url');
+      const conf = { port: BOX_PORT, bind: 'local', token, awake: false, pasteDir: `${home}/.jo-box/paste`, projectsDir: home };
+      ssh('umask 077 && cat > ~/.jo-box/config/config.json', JSON.stringify(conf, null, 2));
+      ssh('mkdir -p ~/.config/systemd/user && cat > ~/.config/systemd/user/jo-box.service', [
+        '[Unit]', 'Description=Jo (this machine)', '', '[Service]', 'Environment=JO_CONFIG_DIR=%h/.jo-box/config',
+        'Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin', 'WorkingDirectory=%h', 'ExecStart=/usr/bin/env node %h/.jo-box/bin/jo.js daemon',
+        'Restart=always', 'RestartSec=3', '', '[Install]', 'WantedBy=default.target', '',
+      ].join('\n'));
+      ssh('systemctl --user daemon-reload && systemctl --user enable jo-box && systemctl --user restart jo-box');
+      // The relay's way to it: the port after the Mac's link port.
+      const port = saved.relay.port + 2;
+      const dir = path.join(CONFIG_DIR, 'relay');
+      const relay = JSON.parse(fs.readFileSync(path.join(dir, 'relay.json'), 'utf8'));
+      fs.writeFileSync(path.join(dir, 'relay.json'), JSON.stringify({ ...relay, local: { port, to: BOX_PORT } }), { mode: 0o600 });
+      fs.copyFileSync(path.join(ROOT, 'server', 'relay.js'), path.join(dir, 'relay.js'));
+      execFileSync('scp', ['-q', '-o', 'BatchMode=yes', path.join(dir, 'relay.json'), path.join(dir, 'relay.js'), `${target}:.jo-relay/`], { stdio: 'inherit' });
+      ssh('systemctl --user restart jo-relay');
+      saveConfig({ ...saved, box: { name, url: `https://${saved.relay.host}:${port}`, port, token } });
+      console.log(`${name}：https://${saved.relay.host}:${port}（Jo 在那台机器上，Mac 睡着也能用）。jo app 把它加进手机 App`);
+      return;
+    }
+    case 'app': {
+      // The iPhone app (ios/), as Persona has one: Jo's page goes inside it, so it opens at once wherever the Mac is.
+      // Xcode builds and signs it with this Mac's Apple ID; it goes onto the iPhone on the cable.
+      const { VENDOR } = await import('../server/index.js');
+      const ios = path.join(ROOT, 'ios');
+      const web = path.join(ios, 'build', 'web');
+      fs.rmSync(web, { recursive: true, force: true });
+      fs.cpSync(path.join(ROOT, 'web'), web, { recursive: true });
+      fs.mkdirSync(path.join(web, 'vendor'));
+      for (const [name, rel] of Object.entries(VENDOR)) fs.copyFileSync(path.join(ROOT, 'node_modules', rel), path.join(web, 'vendor', name));
+      // The team is the OU of the Apple Development certificate Xcode made for the Apple ID.
+      let team = null;
+      try {
+        const pem = execFileSync('security', ['find-certificate', '-c', 'Apple Development', '-p'], { encoding: 'utf8' });
+        team = /OU\s*=\s*([A-Z0-9]{10})/.exec(execFileSync('openssl', ['x509', '-noout', '-subject'], { input: pem, encoding: 'utf8' }))?.[1];
+      } catch {}
+      if (!team) throw new Error('没有 Apple Development 证书：先在 Xcode › Settings › Accounts 登录 Apple ID');
+      execFileSync('xcodebuild', [
+        '-project', path.join(ios, 'Jo.xcodeproj'), '-target', 'Jo', '-configuration', 'Release', '-sdk', 'iphoneos', '-quiet',
+        '-allowProvisioningUpdates', '-allowProvisioningDeviceRegistration', `SYMROOT=${path.join(ios, 'build')}`,
+        `DEVELOPMENT_TEAM=${team}`, `PRODUCT_BUNDLE_IDENTIFIER=dev.jo.phone.${team.toLowerCase()}`, 'build',
+      ], { stdio: 'inherit' });
+      let device = rest[0];
+      if (!device) {
+        const out = path.join(os.tmpdir(), `jo-devices-${process.pid}.json`);
+        execFileSync('xcrun', ['devicectl', 'list', 'devices', '--json-output', out], { stdio: 'ignore' });
+        const all = JSON.parse(fs.readFileSync(out, 'utf8')).result.devices;
+        fs.rmSync(out, { force: true });
+        device = all.find((d) => d.hardwareProperties?.reality === 'physical' && d.hardwareProperties?.deviceType === 'iPhone' && d.connectionProperties?.pairingState === 'paired')?.hardwareProperties.udid;
+      }
+      if (!device) throw new Error('没找到配对过的 iPhone：用线连上 Mac，在手机上点“信任”');
+      execFileSync('xcrun', ['devicectl', 'device', 'install', 'app', '--device', device, path.join(ios, 'build', 'Release-iphoneos', 'Jo.app')], { stdio: 'inherit' });
+      // Paired as it comes up: this Mac (the link `jo pair` gives) and the dev box (jo box) go in through the app's
+      // environment, off the command line.
+      let paired = false;
+      try {
+        const link = (await api(cfg, '/api/pair')).urls[0]?.link;
+        const box = savedConfig().box;
+        const machines = [...(link ? [{ name: 'Mac', link }] : []), ...(box ? [{ name: box.name, link: `${box.url}/#k=${box.token}` }] : [])];
+        if (machines.length) {
+          const env = { ...process.env, DEVICECTL_CHILD_JO_MACHINES: JSON.stringify(machines) };
+          execFileSync('xcrun', ['devicectl', 'device', 'process', 'launch', '--device', device, '--terminate-existing', `dev.jo.phone.${team.toLowerCase()}`], { stdio: 'ignore', env });
+          paired = true;
+        }
+      } catch {}
+      console.log(paired ? '装好了，已经打开并配好对。' : '装好了。第一次打开前：设置 › 通用 › VPN 与设备管理，信任开发者。打开后扫 jo pair 的二维码。');
+      console.log('免费 Apple ID 签的 7 天后失效，到时插上线再跑一次 jo app。');
       return;
     }
     case 'notify': {

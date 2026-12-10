@@ -861,6 +861,14 @@ export class Sessions extends EventEmitter {
     later(500, () => later(2500));
   }
 
+  // The conversation a phone shows as a chat (server/chat.js): Claude's or Codex's, while it runs in this terminal.
+  chatOf(id) {
+    const t = this.terms.get(id);
+    const agent = t?.state === 'live' ? agentOf(t) : null;
+    if (agent !== 'claude' && agent !== 'codex') return null;
+    return { agent, file: this.transcriptOf(t, agent, liveHook(t, agent)) };
+  }
+
   // A hook names the transcript; it is read only inside the agents' own session folders. Without hooks,
   // Claude's and Codex's are found by their session ids.
   transcriptOf(t, agent, hook) {

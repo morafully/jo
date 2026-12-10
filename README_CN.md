@@ -94,6 +94,8 @@ Agent 之间派活直接用 `hc`（`hc run --bg … / hc send / hc wait`，见 `
 jo remote tailscale   # 推荐：只监听 Tailscale 地址，WireGuard 加密
 jo remote lan         # 局域网 HTTPS（自签证书，端口 7767）
 jo relay <ssh> <IP>   # 外网：照 Persona 的做法，经开发机上的中继，Mac 主动连出去
+jo box <ssh>          # 开发机当第二台机器，Mac 睡着也能用
+jo app                # iPhone App：构建、经数据线装上、配好每台机器
 jo pair               # 出二维码；二维码里带访问令牌，别外传
 ```
 
@@ -130,9 +132,11 @@ server/index.js     HTTP / WebSocket、鉴权、终端流中继
 server/queue.js     排队消息：一轮结束后发下一条   server/awake.js 运行时防休眠
 server/history.js   最近关闭的会话：记在 core 的 jo.closed 文档里，标题按需从 Agent 的记录读
 server/edits.js     ⌃G 的编辑：jo edit 把文件交给在前台显示这个终端的窗口，等它改完
-server/notify.js    飞书提醒   server/tls.js 局域网证书   server/relay.js 外网中继（两端）   server/config.js 配置
+server/notify.js    飞书提醒   server/tls.js 局域网证书   server/relay.js 外网中继（两端，Mac 不在时替它回话）   server/config.js 配置
+server/chat.js      手机的对话模式：从 Agent 的记录里按轮、分页、按需取步骤
 web/                界面（xterm.js，无构建步骤）
 mac/                Jo.app（WKWebView 外壳）
+ios/                iPhone App（WKWebView 外壳，页面装在 App 里；每台机器一个页面）
 scripts/persona-compat.mjs  按 Persona 的方式驱动 core，检查 Jo 看到的一致
 ```
 

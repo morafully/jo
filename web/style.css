@@ -354,6 +354,11 @@ body.list-drag #list { pointer-events: none; }
   #ptop { display: flex; align-items: center; flex: none; height: calc(52px + var(--st)); padding: var(--st) 4px 0 18px; background: var(--panel); }
   .pt-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
   .pt-name b { font-size: 22px; font-weight: 700; letter-spacing: -0.2px; color: var(--fg); }
+  /* Several machines in the app: the name switches them, with a dot when another has someone waiting. */
+  .pt-name b.more::after { content: '⌄'; margin-left: 5px; color: var(--tertiary); font-size: 17px; font-weight: 400; vertical-align: 3px; }
+  .others .gname { color: var(--ink-2); }
+  .others .gstate { margin-left: 8px; overflow: hidden; color: var(--tertiary); font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+  .pt-name b.dot::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 4px; background: var(--blocked); vertical-align: 4px; }
   #pt-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--tertiary); }
   #pt-sub.warn { color: var(--blocked); }
   #pt-sub.down { color: var(--error); }
@@ -481,6 +486,51 @@ body.list-drag #list { pointer-events: none; }
 
   #term { padding: 4px 2px 2px 6px; }
   #banner { top: calc(62px + var(--st)); bottom: auto; right: auto; left: 50%; transform: translateX(-50%); white-space: normal; width: max-content; max-width: calc(100vw - 24px); padding: 8px 14px; border: 0; border-radius: 18px; box-shadow: var(--raised); font-size: 14px; }
+
+  /* Claude and Codex as a conversation (chat.js), over their terminal: you on the right, its replies set as text,
+     the tools between them folded into a line. Text here selects as any page's does. */
+  #chat { position: absolute; left: 0; right: 0; z-index: 4; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 64px; background: var(--surface); color: var(--fg); font: 15.5px/1.6 var(--ui); -webkit-user-select: text; user-select: text; word-break: break-word; }
+  #chat.empty::before, #chat.loading::before { content: '还没有对话，在下面说一句'; position: absolute; top: 42%; left: 0; right: 0; text-align: center; color: var(--tertiary); font-size: 14px; }
+  #chat.loading::before { content: '载入中…'; }
+  .chat-log > * { margin: 0 0 24px; }
+  #chat .turn > * + * { margin-top: 10px; }
+  .chat-more, #chat .wait { color: var(--tertiary); font-size: 13px; text-align: center; }
+  .chat-more { padding: 0 0 14px; }
+  #chat .me { width: fit-content; max-width: 86%; margin-left: auto; padding: 8px 14px; border-radius: 18px 18px 6px 18px; background: var(--fg); color: var(--surface); white-space: pre-wrap; }
+  #chat .bot p, #chat .bot ul, #chat .bot ol, #chat .bot pre, #chat .bot blockquote, #chat .bot .tbl { margin: 0 0 8px; }
+  #chat .bot > :last-child { margin-bottom: 0; }
+  #chat .bot h4 { margin: 14px 0 6px; font-size: 16px; }
+  #chat .bot ul, #chat .bot ol { padding-left: 22px; }
+  #chat .bot li.deep { margin-left: 18px; }
+  #chat code { padding: 1px 4px; border-radius: 4px; background: var(--hover); font: 13.5px var(--mono); }
+  #chat pre { overflow-x: auto; padding: 10px 12px; border-radius: 10px; background: var(--panel); box-shadow: var(--hair); }
+  #chat pre code { padding: 0; background: none; font-size: 12.5px; line-height: 1.5; }
+  #chat blockquote { padding-left: 10px; border-left: 3px solid var(--border); color: var(--secondary); }
+  #chat a { color: var(--accent); }
+  #chat .tbl { overflow-x: auto; }
+  #chat table { border-collapse: collapse; font-size: 13.5px; line-height: 1.45; }
+  #chat th, #chat td { padding: 5px 9px; border: 0.5px solid var(--border); text-align: left; vertical-align: top; }
+  #chat th { background: var(--panel); }
+  #chat .nw { white-space: nowrap; }
+  #chat .proc { border-radius: 12px; background: var(--panel); color: var(--secondary); font-size: 13px; }
+  #chat .proc summary { display: flex; gap: 8px; padding: 8px 12px; list-style: none; white-space: nowrap; }
+  #chat .proc summary::-webkit-details-marker { display: none; }
+  #chat .proc summary::after { content: '›'; margin-left: auto; padding-left: 6px; transition: transform 0.15s; }
+  #chat .proc[open] summary::after { transform: rotate(90deg); }
+  #chat .proc .n { flex: none; color: var(--ink-2); font-weight: 600; }
+  #chat .proc .last { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #chat .proc-body { padding: 0 12px 10px; }
+  #chat .proc-body .tool { font: 12px/1.65 var(--mono); word-break: break-all; }
+  #chat .proc-body .tool b { margin-right: 4px; color: var(--ink-2); font-weight: 600; }
+  #chat .proc-body .say { margin: 6px 0; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+  #chat .say p, #chat .say ul, #chat .say ol, #chat .say pre { margin: 0 0 6px; }
+  #chat .note { color: var(--tertiary); font-size: 12.5px; text-align: center; }
+  .chat-status { display: flex; align-items: center; gap: 4px; color: var(--secondary); font-size: 13px; }
+  .chat-status i { flex: none; width: 6px; height: 6px; border-radius: 3px; background: var(--secondary); animation: dots 1.2s infinite; }
+  .chat-status i:nth-child(2) { animation-delay: 0.2s; }
+  .chat-status i:nth-child(3) { animation-delay: 0.4s; }
+  .chat-status span { min-width: 0; margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @keyframes dots { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 
   /* Back to the newest line, over the bottom right as a chat's is. */
   #tobottom { position: absolute; right: 14px; z-index: 5; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 20px; background: var(--active); box-shadow: var(--raised); color: var(--fg); animation: pop 0.2s var(--ease); }

@@ -167,7 +167,7 @@ export function cardLine(text, agent) {
 const firstLine = (t) => Array.from(String(t).split('\n').map((l) => l.trim()).find(Boolean) || '').slice(0, 120).join('') || null;
 
 // undefined: the record says nothing either way (a tool result, a thought, metadata).
-function lastSaid(r, agent) {
+export function lastSaid(r, agent) {
   if (agent === 'claude') {
     const c = r?.type === 'assistant' && !r.isSidechain ? r.message?.content : null;
     const b = Array.isArray(c) ? c[c.length - 1] : null;
@@ -204,7 +204,7 @@ function scriptCmd(src) {
   return typeof cmd === 'string' && cmd.trim() ? '$ ' + firstLine(cmd) : null;
 }
 
-function promptText(r, agent) {
+export function promptText(r, agent) {
   let parts = [];
   if (agent === 'claude') {
     const c = r?.type === 'user' && !r.isMeta && !r.isSidechain ? r.message?.content : null;

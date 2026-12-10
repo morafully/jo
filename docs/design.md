@@ -90,6 +90,8 @@ Otty（io.appmakes.otty）是闭源的，没法 fork。GitHub 上的 `otty-shell
 | Tailscale | WireGuard | `jo remote tailscale`，只监听 100.x 地址 |
 | 局域网 | HTTPS：Jo 自己的根证书签发服务器证书（P-256，825 天，SAN 含本机 IP 和 `.local` 名）；Mac 换了地址只重签服务器证书，根证书不变 | `jo remote lan`，端口 7767；手机装一次根证书 |
 | 中继（照 Persona） | 手机到中继是 HTTPS（Jo 根证书签发），Mac 到中继是 TLS + 中继密钥；令牌仍由 jod 校验 | `jo relay <开发机>`：中继在开发机上，Mac 主动连出去，手机连 18767 |
+| 开发机这台（照 Persona 的节点） | 同一张中继证书；开发机的 jod 只听本机，有自己的令牌 | `jo box <开发机>`：开发机自己的 herdr-core 和 jod，中继在 18769 直接转给它，Mac 睡着也能用 |
+| iPhone App | App 来源 `jo://app`，jod 只对它放开跨域；令牌在钥匙串 | `jo app`：页面装在 App 里，每台机器一个页面，列表汇总所有机器 |
 | Persona | Persona hub 的 TLS + 配对 | Persona 手机 App 选 Herdr App 引擎 |
 
 所有 API 和 WebSocket 都要令牌（常量时间比较），并拒绝跨站 Origin（防止别的网页借浏览器连本机终端）。令牌只放在 URL 片段 `#k=`（不会发到服务器日志），进浏览器后存在本地。局域网明文 HTTP 不提供：在公司网络上，明文令牌等于把 shell 交出去。

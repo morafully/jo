@@ -94,6 +94,8 @@ Jo only listens locally by default. To use it from a phone, pick one:
 jo remote tailscale   # recommended: listen on the Tailscale address only, WireGuard encrypted
 jo remote lan         # LAN HTTPS (self-signed certificate, port 7767)
 jo relay <ssh> <IP>   # off the LAN, as Persona does: a relay on your dev box, the Mac dials out
+jo box <ssh>          # the dev box as a second machine, usable while the Mac sleeps
+jo app                # the iPhone app: build, install over USB, pair every machine
 jo pair               # show a QR code; it contains the access token, keep it private
 ```
 
@@ -133,10 +135,12 @@ server/history.js   recently closed sessions, stored in core's jo.closed documen
 server/edits.js     ⌃G editing: jo edit hands the file to the window showing this terminal
 server/notify.js    Feishu notifications
 server/tls.js       LAN certificate
-server/relay.js     off-LAN relay, both ends (the dev box's and this Mac's)
+server/relay.js     off-LAN relay, both ends (the dev box's and this Mac's); answers for an absent Mac
+server/chat.js      a phone's conversation view: turns, pages and steps from the agent's transcript
 server/config.js    config
 web/                interface (xterm.js, no build step)
 mac/                Jo.app (WKWebView shell)
+ios/                the iPhone app (WKWebView shell carrying the page; one page per machine)
 scripts/persona-compat.mjs  drives core the way Persona does and checks Jo sees the same
 ```
 
