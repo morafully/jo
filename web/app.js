@@ -95,18 +95,29 @@ async function api(path, body) {
 
 /* ── state channel ───────────────────────────────── */
 let sws = null;
-let swsDelay = 500;
+// The first try after the channel drops goes at once (a phone back from the background finds its sockets closed by
+// iOS); the next ones back off.
+let swsDelay = 0;
+let swsRetry = null;
+// This jod answers a ping and takes a terminal socket opened ahead: it says so first thing (hello); an older one, as on a
+// dev box not updated yet, starts with the list. null until the state socket says which.
+let pings = null;
 function connectState() {
+  clearTimeout(swsRetry);
+  pings = null;
   sws = new WebSocket(`${wsBase}/ws?k=${encodeURIComponent(token)}`);
   sws.onopen = () => {
-    swsDelay = 500;
+    swsDelay = 0;
     linkUp(true);
     reportView();
     if (chat && !chat.off) chat.view.resume();
   };
   sws.onmessage = (e) => {
     const m = JSON.parse(e.data);
-    if (m.t === 'chat' || m.t === 'chat-steps') {
+    heard();
+    if (pings === null) pings = m.t === 'hello' && Boolean(m.ping);
+    if (m.t === 'hello') warm();
+    else if (m.t === 'chat' || m.t === 'chat-steps') {
       if (chat?.id === m.id) chat.view.receive(m);
     } else if (m.t === 'sessions') {
       sessions = m.list;
@@ -125,10 +136,46 @@ function connectState() {
   };
   sws.onclose = () => {
     linkUp(false);
-    setTimeout(connectState, swsDelay);
-    swsDelay = Math.min(swsDelay * 2, 8000);
+    swsRetry = setTimeout(connectState, swsDelay);
+    swsDelay = Math.min(Math.max(swsDelay * 2, 500), 8000);
   };
 }
+
+// Back to the page (the phone woke, the app came to the front, the network came back): its sockets may be gone without
+// a word, and a retry may be seconds away. A closed state socket opens again at once; an open one is asked for a word
+// (when its jod answers one), and no answer within 1.5 s means it is gone: it and the shown terminal's are dropped and opened anew, not left to close.
+let probe = null;
+function heard() {
+  clearTimeout(probe);
+  probe = null;
+}
+function revive() {
+  if (!token || document.visibilityState !== 'visible') return;
+  if (!sws || sws.readyState > 1) {
+    swsDelay = 0;
+    return connectState();
+  }
+  if (sws.readyState !== 1 || probe || !pings) return;
+  const s = sws;
+  s.send(JSON.stringify({ t: 'ping' }));
+  probe = setTimeout(() => {
+    probe = null;
+    if (sws !== s) return;
+    s.onclose = s.onmessage = null;
+    s.close();
+    linkUp(false);
+    connectState();
+    if (ahead) (ahead.onclose = null), ahead.close(), (ahead = null);
+    const v = view;
+    if (v?.ws && !v.closed) {
+      v.ws.onclose = v.ws.onmessage = null;
+      v.ws.close();
+      attach(v);
+    }
+  }, 1500);
+}
+for (const e of ['online', 'pageshow']) addEventListener(e, revive);
+document.addEventListener('visibilitychange', revive);
 
 function active() {
   if (document.visibilityState !== 'visible') return false;
@@ -1420,6 +1467,15 @@ addEventListener('hashchange', () => {
 });
 
 /* ── terminal ────────────────────────────────────── */
+// xterm measures the cell once, at weight 400 whatever weight it draws in; measuring a fallback font (PingFang's
+// wide W) gives the program too few columns. A glyph drawn before its face loads stays in the atlas in the
+// fallback font, so the italic one (Claude's recap) loads here too. The list does not wait for them; a terminal does.
+const FACES = ['400 13px "JetBrains Mono"', '200 13px "JetBrains Mono"', '700 13px "JetBrains Mono"', 'italic 400 13px "JetBrains Mono"', '200 13px "Jo CJK"', '700 13px "Jo CJK"'];
+let facesIn = false;
+const faces = Promise.all(FACES.map((f) => document.fonts.load(f, f.includes('CJK') ? '中' : 'W')))
+  .catch(() => {})
+  .then(() => (facesIn = true));
+
 function fontSize() {
   return store.get(phone() ? 'fontPhone' : 'font', phone() ? 11 : 13);
 }
@@ -1448,6 +1504,7 @@ const KEEP = 4;
 const kept = new Map(); // id → hidden view, least recently shown first
 
 function openView(id) {
+  if (!facesIn) return void faces.then(() => current === id && view?.id !== id && select(id, { focus: document.hasFocus() && !editing }));
   // Taken out first, so making room for the one stepping aside never closes it.
   const k = kept.get(id);
   kept.delete(id);
@@ -1503,7 +1560,7 @@ function openView(id) {
   try {
     fit.fit();
   } catch {}
-  const v = { id, host, term, fit, search, ws: null, closed: false, delay: 400, lost: false };
+  const v = { id, host, term, fit, search, ws: null, closed: false, delay: 0, lost: false };
   view = v;
   search.onDidChangeResults((r) => view === v && findCount(r));
   // Hiding a terminal blurs it, and xterm reports that to a program that asked (ESC[O): a closed stream
@@ -1547,16 +1604,45 @@ function atlasMerged(term, gl) {
   term.refresh(0, term.rows - 1);
 }
 
+// A phone keeps its next terminal's socket open ahead, not yet naming a terminal: opening a session then costs one round
+// trip, not a new connection through the relay (a TLS handshake, then the relay's call to the Mac). Only one heard from
+// lately is used (the server says a word every 15 s), or one still connecting, which is further along than a new one;
+// one gone quiet, as after the phone slept, is let go.
+let ahead = null;
+function warm() {
+  if (!phone() || pings === false || !token || document.visibilityState !== 'visible' || (ahead && ahead.readyState <= 1)) return;
+  const ws = (ahead = new WebSocket(`${wsBase}/term?k=${encodeURIComponent(token)}`));
+  ws.binaryType = 'arraybuffer';
+  ws.born = Date.now();
+  ws.heard = 0;
+  ws.onopen = ws.onmessage = () => (ws.heard = Date.now());
+  ws.onclose = () => ahead === ws && (ahead = null);
+}
+function takeWarm() {
+  const ws = ahead;
+  ahead = null;
+  if (!pings) return void ws?.close();
+  if (ws?.readyState === 1 && Date.now() - ws.heard < 20000) return ws;
+  if (ws?.readyState === 0 && Date.now() - ws.born < 10000) return ws;
+  ws?.close();
+  return null;
+}
+
 function attach(v) {
   const { cols, rows } = v.term;
-  const ws = new WebSocket(`${wsBase}/term?k=${encodeURIComponent(token)}&id=${encodeURIComponent(v.id)}&cols=${cols}&rows=${rows}&history=3000`);
+  const ready = takeWarm();
+  const named = JSON.stringify({ t: 'attach', id: v.id, cols, rows, history: 3000 });
+  if (ready?.readyState === 1) ready.send(named);
+  ready && (ready.onopen = () => ready.send(named));
+  const ws = ready || new WebSocket(`${wsBase}/term?k=${encodeURIComponent(token)}&id=${encodeURIComponent(v.id)}&cols=${cols}&rows=${rows}&history=3000`);
   ws.binaryType = 'arraybuffer';
   v.ws = ws;
+  warm();
   ws.onmessage = (e) => {
     if (typeof e.data !== 'string') return v.term.write(ios ? textDot(new Uint8Array(e.data)) : new Uint8Array(e.data));
     const m = JSON.parse(e.data);
     if (m.t === 'attached') {
-      v.delay = 400;
+      v.delay = 0;
       v.lost = false;
       v.term.reset();
       ws.send(JSON.stringify({ t: 'focus', on: view === v && active() }));
@@ -1571,9 +1657,10 @@ function attach(v) {
     if (view !== v || v.closed) return;
     v.lost = true;
     banner();
-    // Kept terminals come back with a new shell; the session list says when it is live again.
+    // Kept terminals come back with a new shell; the session list says when it is live again. The first try goes at once,
+    // as the state channel's does.
     setTimeout(() => view === v && !v.closed && sessions.some((s) => s.id === v.id) && attach(v), v.delay);
-    v.delay = Math.min(v.delay * 2, 5000);
+    v.delay = Math.min(Math.max(v.delay * 2, 400), 5000);
   };
 }
 
@@ -2001,11 +2088,16 @@ async function closeCurrent(id = current) {
   if (s.busy && !(await ask())) return;
   const next = id !== current || neighbor(s.id) === s.id ? null : neighbor(s.id);
   const shown = id === current;
+  // Gone from view at once, the next one shown, while jod ends its program (a shell's text kept for ⇧⌘T first, which
+  // can take a few hundred milliseconds); the row comes back only when closing failed.
+  const row = rows.get(s.id);
+  if (row) row.style.display = 'none';
+  if (phone()) shown && back();
+  else if (next && next !== s.id) select(next);
   try {
     await api('/api/close', { id: s.id });
-    if (phone()) shown && back();
-    else if (next && next !== s.id) select(next);
   } catch (e) {
+    if (row) row.style.display = '';
     toast(e);
   }
 }
@@ -2546,7 +2638,7 @@ function pollSubs() {
   tick();
   subPoll = setInterval(tick, 5000);
 }
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && pollSubs());
+document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (pollSubs(), warm()));
 
 // A row's second line: [state class, words]. What it waits on, why it failed, the command it runs or its last reply;
 // a shell's last line of output, or its folder.
@@ -3175,19 +3267,18 @@ async function start() {
     onSessions();
   }
   if (!sws) connectState();
-  // xterm measures the cell once, at weight 400 whatever weight it draws in; measuring a fallback font (PingFang's
-  // wide W) gives the program too few columns. A glyph drawn before its face loads stays in the atlas in the
-  // fallback font, so the italic one (Claude's recap) loads here too.
-  const faces = ['400 13px "JetBrains Mono"', '200 13px "JetBrains Mono"', '700 13px "JetBrains Mono"', 'italic 400 13px "JetBrains Mono"', '200 13px "Jo CJK"', '700 13px "Jo CJK"'];
-  await Promise.all(faces.map((f) => document.fonts.load(f, f.includes('CJK') ? '中' : 'W'))).catch(() => {});
+  warm();
   try {
-    const st = await api('/api/state');
+    // index.html asked as it loaded; when that went wrong, ask again (a 401 shows the login).
+    const early = window.joEarly;
+    window.joEarly = null;
+    const st = (early && (await early)) || (await api('/api/state'));
     takeState(st);
     onSessions();
     pollSubs();
   } catch (e) {
     // jod out of reach (the app opens before the network, or the Mac sleeps): 连接中… stays up, and it tries again.
-    if (e instanceof TypeError || e.status === 503) setTimeout(start, (swsDelay = Math.min(swsDelay * 2, 8000)));
+    if (e instanceof TypeError || e.status === 503) setTimeout(start, (swsDelay = Math.min(Math.max(swsDelay * 2, 500), 8000)));
   }
 }
 start();

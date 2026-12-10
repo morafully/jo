@@ -118,7 +118,7 @@ function ppid(pid) {
 
 // `jo hook <agent> <event> <agent pid>`, payload on stdin. Talks to the core that owns the terminal
 // ($HC_TERMINAL_SOCKET): an address means nothing to another core.
-export async function runHook([agent, event, pidArg], { env = process.env, input = '', at = Date.now() } = {}) {
+export async function runHook([agent, event, pidArg], { env = process.env, input = '', at = Date.now(), parentOf = ppid } = {}) {
   const terminal = env.HC_TERMINAL_ID;
   if (!terminal || !AGENTS[agent]) return;
   let p = {};
@@ -128,14 +128,21 @@ export async function runHook([agent, event, pidArg], { env = process.env, input
   const hc = new Hc({ socket: env.HC_TERMINAL_SOCKET || socketPath(env), timeout: 1000 });
   const t = await hc.call('terminal.get', { terminal });
   const fg = t.foreground;
-  if (!speaksFor(fg, Number(pidArg), agent)) return;
+  const pid = Number(pidArg);
   const prev = decodeHook(t.labels?.[HOOK_LABEL]);
+  // An agent behind a wrapper (Codex's node launcher, claude-sg) is looked up once with ps, which can take a tenth of a
+  // second to start; its record names it (`via`), and its next events skip that.
+  const known = prev && fg && prev.pid === fg.pid && prev.via === pid;
+  if (!known && !speaksFor(fg, pid, agent, parentOf)) return;
   const mine = prev && prev.agent === agent && prev.pid === fg.pid ? prev : null;
   // Hooks run in the background, so a slow one can land after the next: the later event stands.
   if (mine && mine.at > at) return;
   const r = nextRecord(agent, event, p, mine, at);
   if (r === undefined) return;
-  const value = r ? JSON.stringify({ agent: r.agent, pid: fg.pid, ...r }) : '';
+  const rec = r && { agent: r.agent, pid: fg.pid, ...r };
+  if (rec) delete rec.via;
+  if (rec && pid !== fg.pid) rec.via = pid;
+  const value = rec ? JSON.stringify(rec) : '';
   await hc.call('terminal.label', { terminal, labels: { [HOOK_LABEL]: value } });
 }
 

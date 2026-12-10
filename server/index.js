@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { WebSocketServer } from 'ws';
@@ -22,6 +23,7 @@ import { loadConfig, claudeDirs, startCore, lanAddresses } from './config.js';
 import { ensureCert, CERT } from './tls.js';
 import { link } from './relay.js';
 import { ChatFeed } from './chat.js';
+import { Assets } from './assets.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WEB = path.join(ROOT, 'web');
@@ -38,18 +40,7 @@ export const VENDOR = {
   'jbm-700.woff2': '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-700-normal.woff2',
   'jbm-400-italic.woff2': '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-italic.woff2',
 };
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.woff2': 'font/woff2',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.webmanifest': 'application/manifest+json',
-  // /jo.crt: the type iOS Safari offers to install as a profile.
-  '.pem': 'application/x-x509-ca-cert',
-};
+const assets = new Assets(WEB, Object.fromEntries(Object.entries(VENDOR).map(([n, rel]) => [n, path.join(NM, rel)])));
 // Jo's terminals edit in the window that shows them: Ctrl+G in Claude, a commit message in a shell.
 const EDITOR = `${path.join(ROOT, 'bin', 'jo.js')} edit`;
 // What the viewer looks like, so programs that ask (Claude's light/dark check) get Jo Light's colors.
@@ -90,19 +81,28 @@ export async function main() {
     if (!res.headersSent) json(res, 500, { error: e.message, kind: e.kind });
   });
   const servers = [];
-  const local = http.createServer(handler);
+  // A phone's connection stays open between requests for two minutes, not Node's five seconds: through the relay a new
+  // one costs a TLS handshake, the relay's call to this Mac and the Mac's own connection to the relay.
+  const keep = (srv) => Object.assign(srv, { keepAliveTimeout: 120_000, headersTimeout: 125_000 });
+  const local = keep(http.createServer(handler));
   local.listen(config.port, '127.0.0.1', () => log(`listening on http://127.0.0.1:${config.port}`));
   servers.push(local);
   const where = remoteListen(config);
   if (where) {
-    const srv = where.tls ? https.createServer(ensureCert(), handler) : http.createServer(handler);
+    const srv = keep(where.tls ? https.createServer(ensureCert(), handler) : http.createServer(handler));
     srv.listen(where.port, where.host, () => log(`listening on ${where.tls ? 'https' : 'http'}://${where.host}:${where.port}`));
     servers.push(srv);
   }
   // Off the LAN, as Persona does: dial out to the relay on the dev box (jo relay).
-  if (config.relay?.host) link({ ...config.relay, ca: fs.readFileSync(CERT) }, config.port, log);
+  // The relay's connections reach the loopback port like this Mac's own; it names them by their ports.
+  const relayed = new Set();
+  if (config.relay?.host) link({ ...config.relay, ca: fs.readFileSync(CERT) }, config.port, log, relayed);
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
+  // Off this Mac (through the relay, on the LAN) the sockets are compressed: terminal output shrinks to a fifth or less, and the
+  // history a session opens with to a fraction. Keystrokes and their echoes are under the threshold and go as they are;
+  // on this Mac compressing would buy nothing.
+  const far = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024, perMessageDeflate: { zlibDeflateOptions: { level: 3 }, threshold: 256 } });
   for (const srv of servers) {
     srv.on('upgrade', (req, sock, head) => {
       const url = new URL(req.url, 'http://x');
@@ -110,7 +110,7 @@ export async function main() {
         sock.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
         return;
       }
-      wss.handleUpgrade(req, sock, head, (ws) => {
+      (near(req, srv === local, relayed) ? wss : far).handleUpgrade(req, sock, head, (ws) => {
         if (url.pathname === '/ws') stateSocket(ws, sessions, edits);
         else if (url.pathname === '/term') termSocket(ws, url, hc);
         else ws.close();
@@ -161,6 +161,12 @@ function remoteUrls(config) {
   ];
 }
 
+// A page on this Mac: it reached the loopback port by a loopback name, and not through this Mac's end of the relay. The
+// dev box's Jo (jo box) has the relay's connections at its loopback port too, under the relay's name.
+export function near(req, onLocal, relayed = new Set()) {
+  return onLocal && !relayed.has(req.socket.remotePort) && /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host || '');
+}
+
 function authed(config, token) {
   const a = Buffer.from(String(token || ''));
   const b = Buffer.from(config.token);
@@ -188,9 +194,17 @@ export function cors(req, res) {
   return true;
 }
 
-function json(res, code, body) {
-  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify(body));
+// An answer over a kilobyte goes gzipped to a client that takes it: the session list is tens of kilobytes, and a phone
+// on a weak network waits on every byte.
+export function json(res, code, body) {
+  let data = Buffer.from(JSON.stringify(body));
+  const head = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+  if (data.length > 1024 && /\bgzip\b/.test(res.req?.headers['accept-encoding'] || '')) {
+    data = zlib.gzipSync(data);
+    Object.assign(head, { 'content-encoding': 'gzip', vary: 'accept-encoding' });
+  }
+  res.writeHead(code, { ...head, 'content-length': data.length });
+  res.end(data);
 }
 
 function readBody(req, limit) {
@@ -209,14 +223,6 @@ function readBody(req, limit) {
   });
 }
 
-function serveFile(res, file) {
-  fs.readFile(file, (err, data) => {
-    if (err) return json(res, 404, { error: 'not found' });
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-    res.end(data);
-  });
-}
-
 function expand(p) {
   if (!p) return os.homedir();
   return p === '~' ? os.homedir() : p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p;
@@ -228,15 +234,8 @@ async function route(req, res, ctx) {
   const p = url.pathname;
 
   if (req.method === 'GET' && !p.startsWith('/api/')) {
-    if (p === '/' || p === '/index.html') return serveFile(res, path.join(WEB, 'index.html'));
-    if (p === '/jo.crt') return serveFile(res, CERT);
-    if (p.startsWith('/vendor/')) {
-      const rel = VENDOR[p.slice(8)];
-      return rel ? serveFile(res, path.join(NM, rel)) : json(res, 404, { error: 'not found' });
-    }
-    const file = path.join(WEB, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
-    if (!file.startsWith(WEB + path.sep)) return json(res, 404, { error: 'not found' });
-    return serveFile(res, file);
+    if (!assets.send(req, res, p === '/jo.crt' ? CERT : assets.resolve(p), url.searchParams.get('v'))) json(res, 404, { error: 'not found' });
+    return;
   }
 
   const token = (req.headers.authorization || '').replace(/^Bearer /, '');
@@ -460,6 +459,8 @@ function dirs(config, sessions) {
 
 function stateSocket(ws, sessions, edits) {
   const send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m));
+  // What this jod answers that an older one does not: a ping (web/app.js revive).
+  send({ t: 'hello', ping: true });
   send({ t: 'sessions', list: sessions.list(), dividers: sessions.placedDividers(), names: sessions.names, core: sessions.connected });
   send({ t: 'edits', list: edits.list() });
   const onChange = (list, dividers, names) => send({ t: 'sessions', list, dividers, names, core: sessions.connected });
@@ -478,7 +479,8 @@ function stateSocket(ws, sessions, edits) {
     } catch {
       return;
     }
-    if (m.t === 'view') sessions.setViewer(ws, m.id || null, Boolean(m.active));
+    if (m.t === 'ping') send({ t: 'pong' });
+    else if (m.t === 'view') sessions.setViewer(ws, m.id || null, Boolean(m.active));
     else if (m.t === 'chat' && !m.id) chat.close();
     else if (m.t === 'chat') m.before !== undefined ? chat.older(m.id, m.before, m.n) : chat.open(m.id, m.n);
     else if (m.t === 'chat-steps') chat.steps(m.id, m.at, m.end);
@@ -494,6 +496,24 @@ function stateSocket(ws, sessions, edits) {
 }
 
 async function termSocket(ws, url, hc) {
+  // A phone opens its next terminal's socket ahead (web/app.js warm) and names the terminal in its first message; until
+  // then a word every 15 s tells the page the socket still works.
+  if (!url.searchParams.get('id')) {
+    const idle = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ t: 'idle' })), 15000);
+    ws.on('close', () => clearInterval(idle));
+    ws.once('message', (data, binary) => {
+      clearInterval(idle);
+      let m = null;
+      try {
+        m = binary ? null : JSON.parse(data.toString('utf8'));
+      } catch {}
+      if (m?.t !== 'attach' || !m.id) return ws.close();
+      const named = new URL(url);
+      for (const k of ['id', 'cols', 'rows', 'history', 'observe']) if (m[k] != null) named.searchParams.set(k, String(m[k]));
+      termSocket(ws, named, hc);
+    });
+    return;
+  }
   const id = url.searchParams.get('id');
   const cols = Math.max(2, Math.min(1000, Number(url.searchParams.get('cols')) || 80));
   const rows = Math.max(2, Math.min(500, Number(url.searchParams.get('rows')) || 24));

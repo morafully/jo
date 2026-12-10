@@ -3,17 +3,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 // The WebGL renderer caches a glyph the first time it draws it; one drawn before its face loads keeps the
-// fallback font (PingFang's proportional, slanted Latin), so start() loads every face the terminal can use.
+// fallback font (PingFang's proportional, slanted Latin), so every face the terminal can use is loaded before a
+// terminal opens (the list does not wait for them), and index.html fetches each with the page.
 test('every JetBrains Mono face in style.css is loaded before the terminal draws', () => {
   const css = fs.readFileSync(new URL('../web/style.css', import.meta.url), 'utf8');
   const app = fs.readFileSync(new URL('../web/app.js', import.meta.url), 'utf8');
-  const loaded = app.match(/const faces = \[(.*?)\];/)[1];
-  const faces = [...css.matchAll(/@font-face \{ font-family: 'JetBrains Mono';[^}]*font-weight: (\d+); font-style: (\w+);/g)];
+  const html = fs.readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  const loaded = app.match(/const FACES = \[(.*?)\];/)[1];
+  const faces = [...css.matchAll(/@font-face \{ font-family: 'JetBrains Mono'; src: url\('([^']+)'\)[^}]*font-weight: (\d+); font-style: (\w+);/g)];
   assert.ok(faces.length >= 4);
-  for (const [, weight, style] of faces) {
+  for (const [, file, weight, style] of faces) {
     const face = `${style === 'italic' ? 'italic ' : ''}${weight} 13px "JetBrains Mono"`;
-    assert.ok(loaded.includes(`'${face}'`), `${face} is not loaded in start()`);
+    assert.ok(loaded.includes(`'${face}'`), `${face} is not loaded before a terminal opens`);
+    assert.ok(html.includes(`<link rel="preload" as="font" type="font/woff2" crossorigin href="${file}">`), `${file} is not fetched with the page`);
   }
+  assert.match(app, /function openView\(id\) \{\n  if \(!facesIn\) return void faces\.then\(/);
 });
 
 // From the second atlas merge on, addon-webgl 0.19 keeps an old page on the GPU and draws scraps of other glyphs;

@@ -9,10 +9,26 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Jo">
 <meta name="format-detection" content="telephone=no">
+<script>
+// The list as soon as the page knows its server and token, ahead of everything else it loads (a phone has a few
+// connections at a time): app.js takes it (start), or asks again when this went wrong.
+{
+  let k = new URLSearchParams(location.hash.slice(1)).get('k');
+  try {
+    k ||= JSON.parse(localStorage.getItem('jo.k'));
+  } catch {}
+  if (k) window.joEarly = fetch((window.joServer || '') + '/api/state', { headers: { authorization: `Bearer ${k}` } }).then((r) => (r.ok ? r.json() : null), () => null);
+}
+</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>Jo</title>
+<!-- Fetched with the page, not once the stylesheet is read; a terminal opens once they are in. -->
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/vendor/jbm-200.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/vendor/jbm-400.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/vendor/jbm-700.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/vendor/jbm-400-italic.woff2">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/style.css">
 </head>

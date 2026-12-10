@@ -131,6 +131,31 @@ test("A phone's open session: the newest turns, then the last one again as it gr
   }
 });
 
+test('What the agent writes reaches the phone as it writes it, not at the next look', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jo-chat-'));
+  let feed;
+  try {
+    const a = path.join(dir, 'a.jsonl');
+    fs.writeFileSync(a, prompt('跑测试') + '\n');
+    const got = [];
+    feed = new ChatFeed((m) => got.push(m), { chatOf: () => ({ agent: 'claude', file: a }) }, 1e9);
+    feed.open('t1', 10);
+    got.length = 0;
+    // The watch takes a moment to start (FSEvents); a write in that moment waits for the timer.
+    await new Promise((r) => setTimeout(r, 150));
+    fs.appendFileSync(a, said('都过了') + '\n');
+    for (let i = 0; i < 40 && !got.length; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.deepEqual(got.shift()?.live.map((t) => [t.you, t.answer]), [['跑测试', '都过了']]);
+    feed.close();
+    fs.appendFileSync(a, said('还有') + '\n');
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(got, []);
+  } finally {
+    feed?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("The phone sets a reply's Markdown, and nothing in it runs as page code", async () => {
   const { md } = await import('../web/chat.js');
   assert.equal(md('<img src=x onerror=alert(1)> **粗** `a<b`'), '<p>&lt;img src=x onerror=alert(1)&gt; <b>粗</b> <code>a&lt;b</code></p>');

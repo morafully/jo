@@ -150,9 +150,11 @@ export function steps(file, agent, at, end) {
 // What one phone has open, over its state socket: the newest turns ({t: 'chat', reset}), older pages as it scrolls up
 // ({page}), a turn's steps when it opens them ({t: 'chat-steps'}), and the newest turn again as the transcript grows
 // ({live}). {none} when the session has no agent to follow. A new transcript (/clear, a resumed one) starts over.
+// The transcript is watched, so a step shows on the phone as the agent writes it; the timer is there for what a watch
+// misses (a file replaced, a watch that failed).
 export class ChatFeed {
   constructor(send, sessions, every = 700) {
-    Object.assign(this, { send, sessions, every, id: null, timer: null });
+    Object.assign(this, { send, sessions, every, id: null, timer: null, watcher: null, watched: null, soon: null });
   }
 
   open(id, n) {
@@ -164,7 +166,22 @@ export class ChatFeed {
 
   close() {
     clearInterval(this.timer);
-    this.id = this.timer = null;
+    clearTimeout(this.soon);
+    this.watcher?.close();
+    this.id = this.timer = this.soon = this.watcher = this.watched = null;
+  }
+
+  // Writes come in bursts (a line, then the next): one read a moment after the first.
+  follow(file) {
+    if (file === this.watched) return;
+    this.watcher?.close();
+    this.watcher = null;
+    this.watched = file;
+    if (!file) return;
+    try {
+      this.watcher = fs.watch(file, () => (this.soon ??= setTimeout(() => ((this.soon = null), this.id && this.tick()), 15)));
+      this.watcher.on('error', () => {});
+    } catch {}
   }
 
   older(id, before, n) {
@@ -185,6 +202,7 @@ export class ChatFeed {
       this.send({ t: 'chat', id, none: true });
       return this.close();
     }
+    this.follow(c.file);
     let size = null;
     try {
       size = c.file ? fs.statSync(c.file).size : null;

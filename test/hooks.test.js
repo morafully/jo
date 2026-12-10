@@ -116,6 +116,25 @@ test('runHook writes the record into the terminal it runs in, through that termi
   core.close();
 });
 
+test('an agent behind a wrapper is looked up once; its next events go without ps', async () => {
+  const core = await fakeCore({ address: 't1', foreground: { pid: 44700, argv: ['node', '/u/.npm-global/bin/codex'] }, labels: {} });
+  const env = { HC_TERMINAL_ID: 't1', HC_TERMINAL_SOCKET: core.sock };
+  const asked = [];
+  const parentOf = (pid) => (asked.push(pid), pid === 44701 ? 44700 : 1);
+  const codex = { session_id: 'c1', transcript_path: '/u/.codex/sessions/2026/12/10/rollout-c1.jsonl', cwd: '/tmp' };
+  await runHook(['codex', 'UserPromptSubmit', '44701'], { env, input: JSON.stringify(codex), at: 10, parentOf });
+  assert.deepEqual(asked, [44701]);
+  assert.equal(JSON.parse(core.term.labels['jo.hook']).via, 44701);
+  await runHook(['codex', 'Stop', '44701'], { env, input: JSON.stringify(codex), at: 20, parentOf });
+  assert.deepEqual(asked, [44701]);
+  assert.equal(JSON.parse(core.term.labels['jo.hook']).state, 'done');
+  // Another process under the agent (a codex exec it runs) is still asked about, and writes nothing.
+  await runHook(['codex', 'Stop', '50000'], { env, input: JSON.stringify(codex), at: 30, parentOf });
+  assert.deepEqual(asked, [44701, 50000]);
+  assert.equal(JSON.parse(core.term.labels['jo.hook']).at, 20);
+  core.close();
+});
+
 test('the settings entry costs only a shell test outside herdr-core, and backgrounds the hook inside', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jo-cmd-'));
   const out = path.join(dir, 'out');
