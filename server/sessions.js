@@ -705,6 +705,9 @@ export class Sessions extends EventEmitter {
         this.label(id, { [L.seen]: String(s.seenAt) }, 1000);
       } else this.emit('attention', view(t, s), prevState);
     }
+    // A hand mark that gave way goes from the labels too: the time that hid it lives only here, and a restart
+    // would bring the mark back.
+    if (ev && MARKS.has(labels[L.mark]) && !view(t, s).mark) this.label(id, { [L.mark]: '' });
   }
 
   setResume(t, { agent, id }) {

@@ -47,6 +47,30 @@ test('a hand mark holds until the agent changes state after it, and the later on
   assert.equal(view(marked({ state: 'done' }, {}), { attentionAt: 1000 }).mark, null);
 });
 
+test('a hand mark that gave way is taken off its labels, so a restart does not bring it back', async () => {
+  const hc = fakeHc();
+  const s = new Sessions({ hc, config: { autoResume: false, claudeDirs: [] } });
+  s.start();
+  const now = Date.now();
+  const labels = { [L.hook]: hookRec({ state: 'done', at: now - 5000 }), [L.mark]: 'processing', [L.marked]: String(now - 4000) };
+  hc.sub.emit('snapshot', [hooked({}, { labels, status_ms: now - 5000 })]);
+  assert.equal(s.get('t1').mark, 'processing');
+  hc.sub.emit('event', { type: 'labels', terminal: 't1', data: { labels: { ...labels, [L.hook]: hookRec({ state: 'working', at: now }) } } });
+  assert.equal(s.get('t1').mark, null);
+  await settle();
+  assert.ok(hc.calls.some(([m, p]) => m === 'terminal.label' && p.labels[L.mark] === ''));
+  // A mark still standing is left alone.
+  const hc2 = fakeHc();
+  const s2 = new Sessions({ hc: hc2, config: { autoResume: false, claudeDirs: [] } });
+  s2.start();
+  hc2.sub.emit('snapshot', [hooked({}, { labels, status_ms: now - 5000 })]);
+  hc2.sub.emit('event', { type: 'title', terminal: 't1', data: { title: 'x' } });
+  await settle();
+  assert.ok(!hc2.calls.some(([m, p]) => m === 'terminal.label' && L.mark in p.labels));
+  s.stop();
+  s2.stop();
+});
+
 test('which AI shows as a tag only while it runs', () => {
   assert.equal(view(term({ foreground: claudeFg, status: { app: 'claude-code', state: 'working' } })).agentLabel, 'Claude');
   assert.equal(view(term({ foreground: zshFg, status: { app: 'claude-code', state: 'done' } })).agentLabel, null);
